@@ -1,0 +1,31 @@
+# Build dependencies and outputs
+backend/**/bin/
+backend/**/obj/
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+
+# IDE and operating-system files
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+.idea/
+
+# Local settings and logs
+*.log
+**/appsettings.Local.json
+**/.env
+**/.env.*
+!**/.env.example
+!backend/.env.docker.example
+*.pfx
+*.p12
+*.pem
+*.key
+id_rsa
+id_ed25519
+*.tmp
+*.temp

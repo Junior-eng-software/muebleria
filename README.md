@@ -1,0 +1,94 @@
+# Mueblería
+
+Base técnica inicial de la aplicación web para una mueblería.
+
+## Requisitos
+
+- .NET SDK 8 o superior con el runtime de .NET 8.
+- Node.js 18.17 o superior y pnpm.
+
+## Backend
+
+Desde `backend`:
+
+```powershell
+dotnet restore
+dotnet run --project Muebleria.Api
+```
+
+El endpoint técnico de salud queda disponible en `/health`.
+En desarrollo, la API HTTP usa `http://localhost:5223`.
+
+### Persistencia local
+
+PostgreSQL se configura con User Secrets, nunca en archivos versionados. Desde
+`backend/Muebleria.Api`, establece `ConnectionStrings:MuebleriaDb` con una
+cadena local, por ejemplo:
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:MuebleriaDb" "Host=localhost;Port=5432;Database=muebleria_dev;Username=<usuario>;Password=<contraseña>"
+```
+
+### Autenticación local
+
+La configuración del administrador inicial y JWT también reside exclusivamente en User Secrets:
+
+```powershell
+dotnet user-secrets set "InitialAdmin:Email" "<email>"
+dotnet user-secrets set "InitialAdmin:Password" "<contraseña-segura>"
+dotnet user-secrets set "Jwt:Issuer" "<issuer>"
+dotnet user-secrets set "Jwt:Audience" "<audience>"
+dotnet user-secrets set "Jwt:SigningKey" "<clave-aleatoria-de-al-menos-32-caracteres>"
+dotnet user-secrets set "Jwt:AccessTokenMinutes" "15"
+dotnet user-secrets set "Jwt:RefreshTokenDays" "7"
+```
+
+La API usa cookies HttpOnly para el access token y refresh token. En Development se permite HTTP local; fuera de ese entorno las cookies se marcan `Secure`. La protección CSRF debe revisarse antes de autorizar orígenes adicionales o un escenario cross-site.
+
+### Backend con Docker
+
+Desde `backend`, construye la imagen de producción:
+
+```powershell
+docker build --tag muebleria-api:dev .
+```
+
+Copia `.env.docker.example` como `.env.docker.local` y reemplaza únicamente los valores ficticios. El archivo local queda ignorado por Git y por el contexto de Docker. En Docker Desktop para Windows, PostgreSQL del host se alcanza con `Host=host.docker.internal`; no cambies la cadena usada por la ejecución normal fuera de Docker.
+
+Variables requeridas:
+
+- `ConnectionStrings__MuebleriaDb`
+- `Jwt__Issuer`
+- `Jwt__Audience`
+- `Jwt__SigningKey`
+- `Jwt__AccessTokenMinutes=15`
+- `Jwt__RefreshTokenDays=7`
+- `InitialAdmin__Email`
+- `InitialAdmin__Password`
+- `PORT` (opcional localmente; usa `8080` por defecto)
+
+Ejecuta el contenedor sin exponer valores en la línea de comandos:
+
+```powershell
+docker run --rm --name muebleria-api --publish 8080:8080 --env-file .env.docker.local muebleria-api:dev
+```
+
+Verifica la conexión real a PostgreSQL:
+
+```powershell
+Invoke-WebRequest http://localhost:8080/health
+```
+
+El contenedor no ejecuta migraciones automáticamente. Deben aplicarse explícitamente fuera de su startup. TLS será terminado por el proveedor de hosting; la imagen no contiene certificados de desarrollo.
+
+## Frontend
+
+Desde `frontend`:
+
+```powershell
+pnpm install
+pnpm dev
+```
+
+La aplicación se inicia normalmente en `http://localhost:3000`.
+Configura `NEXT_PUBLIC_API_URL` desde `.env.local`; consulta `.env.example` como referencia.

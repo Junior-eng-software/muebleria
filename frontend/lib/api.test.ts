@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError, getCurrentSession, login, logout } from "./api";
+
+const session = { userId: "user-1", email: "admin@example.test", roles: ["Admin"] };
+
+function jsonResponse(status: number, body: unknown = {}) {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+describe("API authentication client", () => {
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:5223");
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  it("sends a successful login with browser-managed credentials and then reads the session", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, session)).mockResolvedValueOnce(jsonResponse(200, session));
+
+    await expect(login("admin@example.test", "ValidPassword1!")).resolves.toEqual(session);
+    expect(fetch).toHaveBeenNthCalledWith(
+      1,
+      new URL("/api/v1/auth/login", "http://localhost:5223"),
+      expect.objectContaining({ credentials: "include", method: "POST" })
+    );
+  });
+
+  it.each([401, 429])("surfaces login HTTP %s without attempting refresh", async (status) => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(status));
+
+    await expect(login("admin@example.test", "wrong")).rejects.toMatchObject<ApiError>({ status });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns a valid current session", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, session));
+
+    await expect(getCurrentSession()).resolves.toEqual(session);
+  });
+
+  it("retries a protected request once after a successful refresh", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(401))
+      .mockResolvedValueOnce(jsonResponse(200))
+      .mockResolvedValueOnce(jsonResponse(200, session));
+
+    await expect(getCurrentSession()).resolves.toEqual(session);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("ends the session when refresh fails", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(401)).mockResolvedValueOnce(jsonResponse(401));
+
+    await expect(getCurrentSession()).rejects.toMatchObject<ApiError>({ status: 401 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs out without attempting to delete HttpOnly cookies in JavaScript", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    await expect(logout()).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledWith(
+      new URL("/api/v1/auth/logout", "http://localhost:5223"),
+      expect.objectContaining({ credentials: "include", method: "POST" })
+    );
+  });
+});

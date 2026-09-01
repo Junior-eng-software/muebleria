@@ -1,0 +1,38 @@
+# Progreso técnico
+
+- Sprint actual: Sprint 0.
+- Paso 1: completado. Estructura .NET 8 con Clean Architecture, proyectos de prueba y endpoint técnico `GET /health`.
+- Paso 2: completado. Frontend Next.js 14 preparado con pnpm, TypeScript estricto, Tailwind, ESLint y Prettier.
+- Paso 3: completado. Comunicación técnica frontend-backend validada.
+- Paso 4: completado. PostgreSQL y EF Core configurados en Infrastructure; conectividad real validada mediante `MuebleriaDbContext`.
+- Paso 5: completado. ASP.NET Core Identity con usuarios, roles y migración real persistida en PostgreSQL.
+- Paso 6: completado. Autenticación administrativa con JWT en cookies HttpOnly, refresh token opaco con rotación/revocación y endpoints de sesión.
+- Paso 7: implementación completada; queda pendiente únicamente la validación manual de login válido en el navegador aislado, que no puede acceder a User Secrets ni al portapapeles del sistema sin exponer credenciales.
+- Paso 8: completado. La imagen backend se construyó y validó en Docker Desktop con ejecución real no-root, PostgreSQL del host, health check y autenticación básica.
+- Versiones: .NET objetivo 8; Node.js 24.19.0 LTS; pnpm 11.19.0; Next.js 14.2.35; PostgreSQL 18.3; EF Core 8.0.26; Npgsql EF Core 8.0.11; ASP.NET Core Identity EF 8.0.26.
+- API local: HTTP `http://localhost:5223` y HTTPS `https://localhost:7151` (perfil HTTPS); `/health` responde `200 {"status":"healthy"}`.
+- CORS de Development: `http://localhost:3000` y `http://127.0.0.1:3000`.
+- Frontend: `NEXT_PUBLIC_API_URL=http://localhost:5223`, definido localmente en `frontend/.env.local` y documentado en `.env.example`.
+- Persistencia local: PostgreSQL en `localhost:5432`, base aislada `muebleria_dev`; `MuebleriaDbContext` está en `backend/Muebleria.Infrastructure/Persistence`.
+- Secretos: `ConnectionStrings:MuebleriaDb` se carga desde User Secrets de `Muebleria.Api`; no hay cadenas reales en el repositorio.
+- Migraciones de negocio: ninguna; solo existe la migración inicial de Identity porque ese modelo ya forma parte de la infraestructura.
+- Identity: `ApplicationUser` está en `backend/Muebleria.Infrastructure/Identity`; usa el mismo `MuebleriaDbContext` y soporte de roles de ASP.NET Core Identity.
+- Rol inicial: `Admin`, creado de forma idempotente al iniciar la API. Cuando `InitialAdmin:Email` y `InitialAdmin:Password` existen en User Secrets, se crea el usuario inicial y se asigna el rol una sola vez.
+- Autenticación: JWT de 15 minutos y refresh token opaco de 7 días; el refresh se almacena únicamente como hash SHA-256 en `RefreshTokens`, se rota en cada renovación y se revoca en logout. Los endpoints son `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout` y `GET /api/v1/auth/me` (solo `Admin`).
+- Cookies: `muebleria_access` y `muebleria_refresh` son HttpOnly y `SameSite=Strict`; `Secure` está activo fuera de Development. No hay tokens en JSON ni almacenamiento local. CSRF queda pendiente antes de habilitar cualquier origen adicional o cookie cross-site.
+- Migraciones: `20260826224016_InitialIdentity` y `20260826233338_AddRefreshTokens`, ambas inspeccionadas y aplicadas explícitamente con la herramienta local `dotnet-ef` 8.0.26.
+- Verificaciones: `dotnet restore`, `dotnet build`, `dotnet test`, `pnpm build`, `pnpm lint`, petición directa a `/health`, conectividad PostgreSQL y consumo real desde Next.js correctos; sin errores CORS ni de consola. La prueba manual de auth validó 200 en login, `/me` y refresh; 401 en login inválido, reuse de refresh y `/me` posterior a logout.
+- Pruebas: `Muebleria.Api.Tests` contiene una prueba de integración que crea y elimina un usuario temporal, comprueba login inválido/válido y acceso a `/api/v1/auth/me`.
+- Frontend auth: login en `/admin/login`; `lib/api.ts` centraliza `fetch` con `credentials: "include"`, `/auth/me`, logout y un refresh único/reintento único ante `401`. No hay JWT en Web Storage ni se manipulan cookies HttpOnly desde JavaScript.
+- Protección admin: el middleware de Next consulta `/api/v1/auth/me` reenviando el encabezado `Cookie` y redirige sesiones inválidas a `/admin/login`; el guardia cliente revalida la sesión tras hidratar. Esto funciona en Development mientras frontend y API comparten host (`localhost`, aun con puertos distintos). En producción con hosts distintos se necesitará un BFF o una estrategia de cookies de dominio revisada.
+- UI temporal: `/admin` muestra sesión administrativa, email y logout; logout llama al backend y limpia solo el estado de sesión del frontend antes de redirigir.
+- Frontend dependencies: `react-hook-form`, `zod`, `@hookform/resolvers`, `vitest`, Testing Library, jsdom y `@vitejs/plugin-react`.
+- Frontend tests: 11 casos Vitest correctos; cubren validación de formulario, login exitoso/401/429, sesión válida, refresh exitoso/fallido y logout. El navegador verificó redirección de `/admin` sin sesión y mensaje de credenciales inválidas.
+- CSRF: pendiente para futuras operaciones de escritura. `SameSite=Strict` mitiga el escenario actual, pero no sustituye un mecanismo anti-CSRF explícito si se amplían orígenes o se habilitan flujos cross-site.
+- Docker backend: `backend/Dockerfile` usa build multi-stage con `mcr.microsoft.com/dotnet/sdk:8.0.419-bookworm-slim` y runtime `mcr.microsoft.com/dotnet/aspnet:8.0.26-bookworm-slim`; publica únicamente `Muebleria.Api` y ejecuta como `$APP_UID` no root.
+- Docker runtime: escucha en `0.0.0.0` mediante `ASPNETCORE_URLS`, toma `PORT` del entorno con fallback `8080`, no configura HTTPS interno y mantiene logs estándar en stdout/stderr.
+- Docker configuración: requiere `ConnectionStrings__MuebleriaDb`, variables `Jwt__*` e `InitialAdmin__*`. Para PostgreSQL del host en Docker Desktop/Windows, la cadena usa `host.docker.internal` sin alterar User Secrets normales.
+- Docker seguridad: `.dockerignore` excluye `bin`, `obj`, Git, archivos locales, secretos, `.env.*` y certificados; `.env.docker.example` contiene solo valores ficticios. El Dockerfile no ejecuta migraciones ni copia User Secrets.
+- Docker validación: `dotnet restore`, `dotnet build` (0 warnings/0 errors), `dotnet test` (1 prueba de integración API superada) y `docker build -t muebleria-api:dev .` son correctos. El contenedor quedó `running` como UID `1654`, usó `host.docker.internal`, y `GET /health` respondió `200 {"status":"healthy"}`. Auth respondió `401` de forma controlada para login inválido y `/me` anónimo. La imagen no contiene SDK, variables sensibles embebidas ni archivos con aspecto de secreto; tampoco hay llamadas de migración automática en el arranque ni entradas de migración en sus logs.
+- Advertencia pendiente: el instalador MSI de Node falló por un reinicio de Windows pendiente; se usa la distribución oficial instalada en el perfil de usuario.
+- Próximo paso: esperar instrucciones para el siguiente paso; no se avanzó al Paso 9.

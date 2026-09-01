@@ -1,0 +1,106 @@
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.IdentityModel.Tokens;
+using Muebleria.Api.Authentication;
+using Muebleria.Infrastructure;
+using Muebleria.Infrastructure.Identity;
+using Muebleria.Infrastructure.Persistence;
+
+var builder = WebApplication.CreateBuilder(args);
+
+const string localFrontendCorsPolicy = "LocalFrontend";
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(localFrontendCorsPolicy, policy =>
+    {
+        policy
+            .WithOrigins("http://localhost:3000", "http://127.0.0.1:3000")
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials();
+    });
+});
+
+builder.Services.AddInfrastructure(builder.Configuration);
+var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
+    ?? throw new InvalidOperationException("JWT configuration is required.");
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtOptions.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwtOptions.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(jwtOptions.SigningKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.Zero,
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                context.Token = context.Request.Cookies[AuthCookieNames.AccessToken];
+                return Task.CompletedTask;
+            },
+        };
+    });
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(
+        AuthorizationPolicies.AdminOnly,
+        policy => policy.RequireAuthenticatedUser().RequireRole(IdentityRoles.Admin));
+});
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddFixedWindowLimiter(
+        AuthEndpoints.LoginRateLimitPolicy,
+        limiterOptions =>
+        {
+            limiterOptions.PermitLimit = 5;
+            limiterOptions.Window = TimeSpan.FromMinutes(1);
+            limiterOptions.QueueLimit = 0;
+            limiterOptions.AutoReplenishment = true;
+        });
+});
+
+var app = builder.Build();
+
+var adminRoleCreated = await app.Services.InitializeIdentityAsync();
+app.Logger.LogInformation(
+    adminRoleCreated ? "Required Identity data was seeded." : "Required Identity data already exists.");
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseCors(localFrontendCorsPolicy);
+}
+
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapAuthEndpoints();
+
+app.MapGet(
+    "/health",
+    async (MuebleriaDbContext dbContext, CancellationToken cancellationToken) =>
+    {
+        var canConnect = await dbContext.Database.CanConnectAsync(cancellationToken);
+
+        return canConnect
+            ? Results.Ok(new { status = "healthy" })
+            : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    });
+
+app.Run();
+
+/// <summary>
+/// Exposes the entry point to integration tests.
+/// </summary>
+public partial class Program;
