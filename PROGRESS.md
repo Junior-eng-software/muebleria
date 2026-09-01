@@ -9,6 +9,7 @@
 - Paso 6: completado. Autenticación administrativa con JWT en cookies HttpOnly, refresh token opaco con rotación/revocación y endpoints de sesión.
 - Paso 7: implementación completada; queda pendiente únicamente la validación manual de login válido en el navegador aislado, que no puede acceder a User Secrets ni al portapapeles del sistema sin exponer credenciales.
 - Paso 8: completado. La imagen backend se construyó y validó en Docker Desktop con ejecución real no-root, PostgreSQL del host, health check y autenticación básica.
+- Paso 8.5: completado. El proyecto completo se inicializó como un único repositorio Git y se publicó como checkpoint privado en GitHub.
 - Versiones: .NET objetivo 8; Node.js 24.19.0 LTS; pnpm 11.19.0; Next.js 14.2.35; PostgreSQL 18.3; EF Core 8.0.26; Npgsql EF Core 8.0.11; ASP.NET Core Identity EF 8.0.26.
 - API local: HTTP `http://localhost:5223` y HTTPS `https://localhost:7151` (perfil HTTPS); `/health` responde `200 {"status":"healthy"}`.
 - CORS de Development: `http://localhost:3000` y `http://127.0.0.1:3000`.
@@ -34,5 +35,8 @@
 - Docker configuración: requiere `ConnectionStrings__MuebleriaDb`, variables `Jwt__*` e `InitialAdmin__*`. Para PostgreSQL del host en Docker Desktop/Windows, la cadena usa `host.docker.internal` sin alterar User Secrets normales.
 - Docker seguridad: `.dockerignore` excluye `bin`, `obj`, Git, archivos locales, secretos, `.env.*` y certificados; `.env.docker.example` contiene solo valores ficticios. El Dockerfile no ejecuta migraciones ni copia User Secrets.
 - Docker validación: `dotnet restore`, `dotnet build` (0 warnings/0 errors), `dotnet test` (1 prueba de integración API superada) y `docker build -t muebleria-api:dev .` son correctos. El contenedor quedó `running` como UID `1654`, usó `host.docker.internal`, y `GET /health` respondió `200 {"status":"healthy"}`. Auth respondió `401` de forma controlada para login inválido y `/me` anónimo. La imagen no contiene SDK, variables sensibles embebidas ni archivos con aspecto de secreto; tampoco hay llamadas de migración automática en el arranque ni entradas de migración en sus logs.
+- Git checkpoint: repositorio único inicializado en la raíz con rama `main`; remote `origin` configurado hacia `Junior-eng-software/muebleria`, con visibilidad privada. El commit inicial `5c19f43` (`chore: establish sprint 0 project foundation`) fue publicado y verificado en `origin/main` el 2026-09-01.
+- Validación pre-push: `dotnet build` correcto (0 warnings/0 errors), `dotnet test` correcto (1 prueba de integración API), `pnpm lint` correcto, 11 pruebas Vitest correctas y `pnpm build` correcto. Los archivos Docker esperados están presentes.
+- Seguridad Git/GitHub: el remoto contiene backend, frontend, documentación raíz y Dockerfile; no contiene `.env` reales, claves/certificados privados, secretos conocidos ni directorios generados. Los ejemplos de entorno contienen solo valores ficticios.
 - Advertencia pendiente: el instalador MSI de Node falló por un reinicio de Windows pendiente; se usa la distribución oficial instalada en el perfil de usuario.
-- Próximo paso: esperar instrucciones para el siguiente paso; no se avanzó al Paso 9.
+- Próximo paso: realizar el mantenimiento/actualización controlada de Docker Desktop y, después, continuar con el Paso 9. No se avanzó al Paso 9 en este checkpoint.
