@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (.NET)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      ConnectionStrings__MuebleriaDb: Host=localhost;Port=5432;Database=muebleria_ci;Username=muebleria_ci;Password=ci-only-not-a-real-password
+      Jwt__Issuer: muebleria-ci
+      Jwt__Audience: muebleria-ci
+      Jwt__SigningKey: ci-only-not-a-secret-signing-key-2026
+      Jwt__AccessTokenMinutes: 15
+      Jwt__RefreshTokenDays: 7
+    services:
+      postgres:
+        image: postgres:18.3-bookworm
+        env:
+          POSTGRES_DB: muebleria_ci
+          POSTGRES_USER: muebleria_ci
+          POSTGRES_PASSWORD: ci-only-not-a-real-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U muebleria_ci -d muebleria_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore local tools
+        run: dotnet tool restore
+
+      - name: Restore dependencies
+        run: dotnet restore Muebleria.sln
+
+      - name: Build
+        run: dotnet build Muebleria.sln --configuration Release --no-restore
+
+      - name: Apply migrations to ephemeral database
+        run: >-
+          dotnet ef database update
+          --project Muebleria.Infrastructure
+          --startup-project Muebleria.Api
+          --configuration Release
+          --no-build
+
+      - name: Test
+        run: dotnet test Muebleria.sln --configuration Release --no-build --no-restore
+
+  frontend:
+    name: Frontend (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:5223
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.19.0
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.19.0
+          run_install: false
+
+      - name: Verify pnpm version
+        run: pnpm --version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Build backend image
+        run: docker build --tag muebleria-api:ci backend

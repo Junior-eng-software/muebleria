@@ -10,6 +10,7 @@
 - Paso 7: implementación completada; queda pendiente únicamente la validación manual de login válido en el navegador aislado, que no puede acceder a User Secrets ni al portapapeles del sistema sin exponer credenciales.
 - Paso 8: completado. La imagen backend se construyó y validó en Docker Desktop con ejecución real no-root, PostgreSQL del host, health check y autenticación básica.
 - Paso 8.5: completado. El proyecto completo se inicializó como un único repositorio Git y se publicó como checkpoint privado en GitHub.
+- Paso 9 (fase previa al merge): implementado en `chore/sprint0-ci`; el PR #1 está abierto hacia `main`, con CI real verde y pendiente de revisión/merge por el usuario.
 - Versiones: .NET objetivo 8; Node.js 24.19.0 LTS; pnpm 11.19.0; Next.js 14.2.35; PostgreSQL 18.3; EF Core 8.0.26; Npgsql EF Core 8.0.11; ASP.NET Core Identity EF 8.0.26.
 - API local: HTTP `http://localhost:5223` y HTTPS `https://localhost:7151` (perfil HTTPS); `/health` responde `200 {"status":"healthy"}`.
 - CORS de Development: `http://localhost:3000` y `http://127.0.0.1:3000`.
@@ -38,5 +39,11 @@
 - Git checkpoint: repositorio único inicializado en la raíz con rama `main`; remote `origin` configurado hacia `Junior-eng-software/muebleria`, con visibilidad privada. El commit inicial `5c19f43` (`chore: establish sprint 0 project foundation`) fue publicado y verificado en `origin/main` el 2026-09-01.
 - Validación pre-push: `dotnet build` correcto (0 warnings/0 errors), `dotnet test` correcto (1 prueba de integración API), `pnpm lint` correcto, 11 pruebas Vitest correctas y `pnpm build` correcto. Los archivos Docker esperados están presentes.
 - Seguridad Git/GitHub: el remoto contiene backend, frontend, documentación raíz y Dockerfile; no contiene `.env` reales, claves/certificados privados, secretos conocidos ni directorios generados. Los ejemplos de entorno contienen solo valores ficticios.
+- GitHub Actions: `.github/workflows/ci.yml` se ejecuta en pull requests hacia `main`, pushes a `main` y `workflow_dispatch`; usa `contents: read`, cancelación de ejecuciones obsoletas por rama/PR y tres jobs paralelos.
+- CI backend: Ubuntu con .NET 8 mediante `actions/setup-dotnet@v6`; restaura herramientas/dependencias, compila Release, aplica explícitamente las migraciones y ejecuta tests contra PostgreSQL `18.3-bookworm` efímero con configuración ficticia exclusiva de CI. No usa User Secrets ni recursos externos/productivos.
+- CI frontend: Node.js 24.19.0 mediante `actions/setup-node@v7` y pnpm 11.19.0 mediante `pnpm/action-setup@v6`; instala con lockfile congelado y ejecuta lint, 11 pruebas Vitest y build. Se usa la action de pnpm porque la distribución validada de Node 24.19.0 no incluye Corepack.
+- CI Docker: construye `backend/Dockerfile` en el runner Linux sin publicar la imagen, iniciar sesión en registries ni desplegar. No depende de Docker Desktop, WSL o `host.docker.internal`.
+- CI caché: omitida en esta primera versión para priorizar correctitud, reproducibilidad y simplicidad.
+- CI remoto: la ejecución real del PR #1 completó correctamente `Backend (.NET)`, `Frontend (Next.js)` y `Docker build`. El PR permanece abierto y sin auto-merge.
 - Advertencia pendiente: el instalador MSI de Node falló por un reinicio de Windows pendiente; se usa la distribución oficial instalada en el perfil de usuario.
-- Próximo paso: realizar el mantenimiento/actualización controlada de Docker Desktop y, después, continuar con el Paso 9. No se avanzó al Paso 9 en este checkpoint.
+- Próximo paso: revisar y fusionar manualmente el PR #1; después podrá planificarse el despliegue en un paso separado. No se configuró ni ejecutó ningún despliegue.
