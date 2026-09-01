@@ -11,18 +11,24 @@
 - Paso 8: completado. La imagen backend se construyó y validó en Docker Desktop con ejecución real no-root, PostgreSQL del host, health check y autenticación básica.
 - Paso 8.5: completado. El proyecto completo se inicializó como un único repositorio Git y se publicó como checkpoint privado en GitHub.
 - Paso 9: completado. El PR #1 (`ci: add initial GitHub Actions pipeline`) fue fusionado en `main`; la ejecución de CI sobre `main` validó backend, frontend y Docker correctamente.
-- Versiones: .NET objetivo 8; Node.js 24.19.0 LTS; pnpm 11.19.0; Next.js 14.2.35; PostgreSQL 18.3; EF Core 8.0.26; Npgsql EF Core 8.0.11; ASP.NET Core Identity EF 8.0.26.
+- Paso 10A: completado. Neon quedó provisionado exclusivamente como PostgreSQL administrado, con migraciones explícitas, esquema verificado y conectividad real desde la API local.
+- Versiones: .NET objetivo 8; Node.js 24.19.0 LTS; pnpm 11.19.0; Next.js 14.2.35; PostgreSQL local 18.3; PostgreSQL Neon 18.6; EF Core 8.0.26; Npgsql EF Core 8.0.11; ASP.NET Core Identity EF 8.0.26.
 - API local: HTTP `http://localhost:5223` y HTTPS `https://localhost:7151` (perfil HTTPS); `/health` responde `200 {"status":"healthy"}`.
 - CORS de Development: `http://localhost:3000` y `http://127.0.0.1:3000`.
 - Frontend: `NEXT_PUBLIC_API_URL=http://localhost:5223`, definido localmente en `frontend/.env.local` y documentado en `.env.example`.
 - Persistencia local: PostgreSQL en `localhost:5432`, base aislada `muebleria_dev`; `MuebleriaDbContext` está en `backend/Muebleria.Infrastructure/Persistence`.
-- Secretos: `ConnectionStrings:MuebleriaDb` se carga desde User Secrets de `Muebleria.Api`; no hay cadenas reales en el repositorio.
+- Persistencia remota: proyecto exclusivo `muebleria` en Neon Free, región AWS US East 2 (Ohio), rama `production` y PostgreSQL 18.6. Se utiliza como PostgreSQL plano; Neon Auth y demás servicios adicionales no están habilitados.
+- Secretos: `ConnectionStrings:MuebleriaDb` mantiene `muebleria_dev`; la conexión directa remota se conserva separadamente como `ConnectionStrings:MuebleriaRemote` en User Secrets de `Muebleria.Api`. No hay cadenas reales en el repositorio.
 - Migraciones de negocio: ninguna; solo existe la migración inicial de Identity porque ese modelo ya forma parte de la infraestructura.
 - Identity: `ApplicationUser` está en `backend/Muebleria.Infrastructure/Identity`; usa el mismo `MuebleriaDbContext` y soporte de roles de ASP.NET Core Identity.
 - Rol inicial: `Admin`, creado de forma idempotente al iniciar la API. Cuando `InitialAdmin:Email` y `InitialAdmin:Password` existen en User Secrets, se crea el usuario inicial y se asigna el rol una sola vez.
 - Autenticación: JWT de 15 minutos y refresh token opaco de 7 días; el refresh se almacena únicamente como hash SHA-256 en `RefreshTokens`, se rota en cada renovación y se revoca en logout. Los endpoints son `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout` y `GET /api/v1/auth/me` (solo `Admin`).
 - Cookies: `muebleria_access` y `muebleria_refresh` son HttpOnly y `SameSite=Strict`; `Secure` está activo fuera de Development. No hay tokens en JSON ni almacenamiento local. CSRF queda pendiente antes de habilitar cualquier origen adicional o cookie cross-site.
-- Migraciones: `20260826224016_InitialIdentity` y `20260826233338_AddRefreshTokens`, ambas inspeccionadas y aplicadas explícitamente con la herramienta local `dotnet-ef` 8.0.26.
+- Migraciones: `20260826224016_InitialIdentity` y `20260826233338_AddRefreshTokens`, ambas inspeccionadas y aplicadas explícitamente con la herramienta local `dotnet-ef` 8.0.26 tanto en `muebleria_dev` como en Neon mediante conexión directa cifrada.
+- Esquema Neon: `__EFMigrationsHistory`, tablas ASP.NET Core Identity y `RefreshTokens` verificadas con una consulta independiente. También se comprobaron `PK_RefreshTokens`, los índices `IX_RefreshTokens_TokenHash` y `IX_RefreshTokens_UserId`, y la FK hacia `AspNetUsers`.
+- Identity remoto: el rol `Admin`, el administrador inicial y su asignación se crearon mediante el seeder existente; un segundo arranque confirmó que la inicialización es idempotente y no modifica credenciales existentes.
+- Conectividad Neon: la API local usó temporalmente la conexión directa con `SSL Mode=Require` y `Channel Binding=Require`; `GET /health` respondió `200 {"status":"healthy"}`. Después se eliminó la sobrescritura y `muebleria_dev` volvió a responder mediante el DbContext normal.
+- Pooling/red: las migraciones usan la conexión directa según la recomendación de Neon. El pooler queda como opción para el runtime futuro de Render. No se configuró una allowlist que pudiera bloquear el despliegue; el acceso remoto exige TLS y credenciales válidas.
 - Verificaciones: `dotnet restore`, `dotnet build`, `dotnet test`, `pnpm build`, `pnpm lint`, petición directa a `/health`, conectividad PostgreSQL y consumo real desde Next.js correctos; sin errores CORS ni de consola. La prueba manual de auth validó 200 en login, `/me` y refresh; 401 en login inválido, reuse de refresh y `/me` posterior a logout.
 - Pruebas: `Muebleria.Api.Tests` contiene una prueba de integración que crea y elimina un usuario temporal, comprueba login inválido/válido y acceso a `/api/v1/auth/me`.
 - Frontend auth: login en `/admin/login`; `lib/api.ts` centraliza `fetch` con `credentials: "include"`, `/auth/me`, logout y un refresh único/reintento único ante `401`. No hay JWT en Web Storage ni se manipulan cookies HttpOnly desde JavaScript.
@@ -47,4 +53,4 @@
 - CI remoto: el PR #1 fue fusionado el 2026-09-01 y la ejecución `push` sobre `main` (commit `ac94c8c`) completó correctamente `Backend (.NET)`, `Frontend (Next.js)` y `Docker build`.
 - Sincronización post-merge: la copia local se actualizó por fast-forward y coincide con `origin/main`; el workflow `.github/workflows/ci.yml` está presente. La rama local `chore/sprint0-ci` fue eliminada tras confirmar su fusión; la rama remota continúa presente.
 - Advertencia pendiente: el instalador MSI de Node falló por un reinicio de Windows pendiente; se usa la distribución oficial instalada en el perfil de usuario.
-- Próximo paso: preparar el bloque de despliegue inicial del Sprint 0 en un paso separado. No se configuró ni ejecutó ningún despliegue.
+- Próximo paso: Paso 10B, desplegar el backend en Render dentro del alcance de un paso separado. No se creó todavía ningún servicio Render ni despliegue Vercel.

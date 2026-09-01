@@ -11,6 +11,9 @@
 - La persistencia usa EF Core y PostgreSQL mediante `MuebleriaDbContext` en Infrastructure; el contexto es la unidad de trabajo y no se deben añadir repositorios genéricos ni otra unidad de trabajo.
 - La cadena `ConnectionStrings:MuebleriaDb` se mantiene en User Secrets para desarrollo y nunca en archivos versionados.
 - No ejecutar migraciones, `EnsureCreated()` ni `EnsureDeleted()` automáticamente; las migraciones se crean y aplican explícitamente tras inspección.
+- Neon se utiliza exclusivamente como PostgreSQL administrado; no habilitar Neon Auth, Data API, Storage, Functions ni SDKs específicos del proveedor mientras una conexión Npgsql estándar sea suficiente.
+- Las migraciones administradas se aplican explícitamente mediante la conexión directa cifrada. El pooler puede reservarse para la API, pero nunca para asumir compatibilidad con DDL o migraciones.
+- Secretos cloud solo mediante User Secrets para validación local o mecanismos seguros del proveedor de despliegue; nunca en Git, logs, imágenes o comandos documentados con valores reales.
 - ASP.NET Core Identity permanece en Infrastructure; usar `ApplicationUser` y no crear una entidad `Administrator` separada.
 - El rol `Admin` y, cuando estén configurados ambos secretos `InitialAdmin:Email` y `InitialAdmin:Password`, el administrador inicial se inicializan idempotentemente. No versionar ni imprimir credenciales.
 - La autenticación usa JWT de 15 minutos y refresh tokens opacos de 7 días. Persistir únicamente hashes de refresh token, rotarlos al renovar y revocarlos al cerrar sesión.
@@ -45,6 +48,7 @@
 
 - Exigir CI verde antes de fusionar cambios y mantener sus permisos con el mínimo privilegio necesario.
 - El CI nunca depende de User Secrets ni de configuración local, y sus pruebas no usan recursos o credenciales productivas.
+- El CI y las pruebas automatizadas nunca se conectan a la PostgreSQL administrada de Neon; usan una base efímera y aislada.
 - Instalar dependencias frontend con pnpm y lockfile congelado en CI.
 - Validar el Dockerfile construyendo la imagen sin publicarla en ningún registry.
 - Cuando se implemente CD, suministrar secretos productivos exclusivamente mediante los mecanismos seguros de GitHub; nunca versionarlos en workflows o archivos del repositorio.

@@ -29,6 +29,14 @@ cadena local, por ejemplo:
 dotnet user-secrets set "ConnectionStrings:MuebleriaDb" "Host=localhost;Port=5432;Database=muebleria_dev;Username=<usuario>;Password=<contraseña>"
 ```
 
+### PostgreSQL administrado
+
+El entorno remoto inicial usa Neon exclusivamente como PostgreSQL, en el plan Free y la región AWS Ohio. La base local `muebleria_dev` continúa siendo la configuración normal de desarrollo.
+
+Para mantenimiento local, conserva la conexión remota en una clave separada de User Secrets, por ejemplo `ConnectionStrings:MuebleriaRemote`. No sustituyas ni versionees `ConnectionStrings:MuebleriaDb`; mapea temporalmente la conexión remota a `ConnectionStrings__MuebleriaDb` solo en el proceso que deba acceder a cloud.
+
+Las migraciones EF Core se ejecutan explícitamente con la conexión directa de Neon y TLS obligatorio. El endpoint con pooler queda reservado para evaluar la ejecución futura de la API y no se usa para migraciones. Neon Auth y los demás servicios adicionales del proveedor permanecen deshabilitados.
+
 ### Autenticación local
 
 La configuración del administrador inicial y JWT también reside exclusivamente en User Secrets:
