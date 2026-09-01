@@ -92,3 +92,33 @@ pnpm dev
 
 La aplicación se inicia normalmente en `http://localhost:3000`.
 Configura `NEXT_PUBLIC_API_URL` desde `.env.local`; consulta `.env.example` como referencia.
+
+## Integración continua
+
+GitHub Actions valida en cada pull request hacia `main` y en cada push a `main`:
+
+- restore, build Release y pruebas del backend contra PostgreSQL efímero;
+- instalación reproducible, lint, pruebas y build del frontend;
+- construcción de la imagen Docker del backend sin publicarla.
+
+El runner instala exactamente pnpm 11.19.0 mediante `pnpm/action-setup`, porque la distribución validada de Node.js 24.19.0 no incluye Corepack. No se habilita caché en esta primera versión para mantener el pipeline sencillo y reducir estados implícitos.
+
+Para reproducir los checks localmente, usa una base PostgreSQL aislada y configuración de testing segura. Luego ejecuta:
+
+```powershell
+cd backend
+dotnet tool restore
+dotnet restore Muebleria.sln
+dotnet build Muebleria.sln --configuration Release --no-restore
+dotnet test Muebleria.sln --configuration Release --no-build --no-restore
+
+cd ..\frontend
+pnpm --version
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm test
+pnpm build
+
+cd ..
+docker build --tag muebleria-api:ci backend
+```

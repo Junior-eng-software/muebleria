@@ -40,3 +40,11 @@
 - Usar Conventional Commits y no realizar force-push sobre `main`.
 - Nunca versionar secretos, credenciales ni archivos `.env` reales; solo se permiten ejemplos con valores ficticios seguros.
 - Para trabajo futuro, integrar cambios mediante pull requests según la estrategia del proyecto.
+
+## CI
+
+- Exigir CI verde antes de fusionar cambios y mantener sus permisos con el mínimo privilegio necesario.
+- El CI nunca depende de User Secrets ni de configuración local, y sus pruebas no usan recursos o credenciales productivas.
+- Instalar dependencias frontend con pnpm y lockfile congelado en CI.
+- Validar el Dockerfile construyendo la imagen sin publicarla en ningún registry.
+- Cuando se implemente CD, suministrar secretos productivos exclusivamente mediante los mecanismos seguros de GitHub; nunca versionarlos en workflows o archivos del repositorio.
