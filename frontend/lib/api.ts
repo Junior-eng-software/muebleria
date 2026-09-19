@@ -45,18 +45,23 @@ async function apiRequest(
   path: string,
   init: RequestInit = {},
   retryOnUnauthorized = true,
+  csrfProtected = false,
 ): Promise<Response> {
-  const response = await fetch(getAuthenticationUrl(path), {
-    ...init,
-    credentials: "include",
-    cache: "no-store",
-  });
+  const response = csrfProtected
+    ? await csrfProtectedFetch(getAuthenticationUrl(path), init)
+    : await fetch(getAuthenticationUrl(path), {
+        ...init,
+        credentials: "include",
+        cache: "no-store",
+      });
 
   if (response.status !== 401 || !retryOnUnauthorized) {
     return response;
   }
 
-  return (await refreshSession()) ? apiRequest(path, init, false) : response;
+  return (await refreshSession())
+    ? apiRequest(path, init, false, csrfProtected)
+    : response;
 }
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -101,9 +106,11 @@ export async function logout(): Promise<void> {
     "/api/auth/logout",
     { method: "POST" },
     false,
+    true,
   );
 
   if (!response.ok) {
     throw new ApiError(response.status);
   }
 }
+import { csrfProtectedFetch } from "./csrf-client";
