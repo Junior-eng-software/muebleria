@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Muebleria.Application\Muebleria.Application.csproj" />
+    <ProjectReference Include="..\Muebleria.Domain\Muebleria.Domain.csproj" />
   </ItemGroup>
 
 </Project>

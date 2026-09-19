@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Muebleria.Api.Authentication;
+using Muebleria.Api.Categories;
+using FluentValidation;
+using Muebleria.Application.Categories;
 using Muebleria.Infrastructure;
 using Muebleria.Infrastructure.Identity;
 using Muebleria.Infrastructure.Persistence;
@@ -24,6 +27,12 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddScoped<ICategoryService, CategoryService>();
+builder.Services.AddScoped<IValidator<CreateCategoryRequest>, CreateCategoryRequestValidator>();
+builder.Services.AddScoped<IValidator<UpdateCategoryRequest>, UpdateCategoryRequestValidator>();
+builder.Services.AddScoped<IValidator<CreateAttributeDefinitionRequest>, CreateAttributeDefinitionRequestValidator>();
+builder.Services.AddScoped<IValidator<UpdateAttributeDefinitionRequest>, UpdateAttributeDefinitionRequestValidator>();
+builder.Services.AddSingleton(TimeProvider.System);
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
     ?? throw new InvalidOperationException("JWT configuration is required.");
 
@@ -86,6 +95,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapAuthEndpoints();
+app.MapCategoryEndpoints();
 
 app.MapGet(
     "/health",

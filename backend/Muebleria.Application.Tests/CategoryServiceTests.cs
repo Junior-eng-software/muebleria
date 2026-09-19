@@ -1,0 +1,170 @@
+using FluentValidation;
+using Muebleria.Application.Categories;
+using Muebleria.Domain.Categories;
+
+namespace Muebleria.Application.Tests;
+
+/// <summary>Verifies Category use cases independently of EF Core.</summary>
+public sealed class CategoryServiceTests
+{
+    /// <summary>Create, update, and soft-delete pass through the repository and aggregate.</summary>
+    [Fact]
+    public async Task Category_lifecycle_uses_repository_and_excludes_deleted_rows()
+    {
+        var repository = new FakeCategoryRepository();
+        var service = CreateService(repository);
+
+        var created = await service.CreateAsync(
+            new CreateCategoryRequest("Sofás", null),
+            CancellationToken.None);
+        var updated = await service.UpdateAsync(
+            created.Id,
+            new UpdateCategoryRequest("Sofás modulares", "sofas-modulares"),
+            CancellationToken.None);
+        await service.DeleteAsync(created.Id, CancellationToken.None);
+
+        Assert.Equal("sofas-modulares", updated.Slug);
+        Assert.Empty(await service.ListAsync(CancellationToken.None));
+        Assert.Null(await service.GetByIdAsync(created.Id, CancellationToken.None));
+        Assert.Equal(3, repository.SaveCount);
+        Assert.True(Assert.Single(repository.Stored).IsDeleted);
+    }
+
+    /// <summary>Attribute create, update, and remove operations preserve aggregate ownership.</summary>
+    [Fact]
+    public async Task Attribute_lifecycle_is_performed_through_category()
+    {
+        var repository = new FakeCategoryRepository();
+        var service = CreateService(repository);
+        var category = await service.CreateAsync(
+            new CreateCategoryRequest("Mesas", "mesas"),
+            CancellationToken.None);
+
+        var withAttribute = await service.AddAttributeAsync(
+            category.Id,
+            new CreateAttributeDefinitionRequest("material", "Material", "Text", true),
+            CancellationToken.None);
+        var updated = await service.UpdateAttributeAsync(
+            category.Id,
+            "material",
+            new UpdateAttributeDefinitionRequest("Peso", "Number", false),
+            CancellationToken.None);
+        await service.RemoveAttributeAsync(category.Id, "material", CancellationToken.None);
+
+        Assert.Single(withAttribute.Attributes);
+        var attribute = Assert.Single(updated.Attributes);
+        Assert.Equal("material", attribute.Key);
+        Assert.Equal("Number", attribute.DataType);
+        Assert.Empty(Assert.Single(repository.Stored).AttributeDefinitions);
+    }
+
+    /// <summary>Missing categories and attributes produce the application not-found contract.</summary>
+    [Fact]
+    public async Task Missing_resources_are_reported()
+    {
+        var service = CreateService(new FakeCategoryRepository());
+
+        await Assert.ThrowsAsync<CategoryResourceNotFoundException>(() =>
+            service.DeleteAsync(Guid.NewGuid(), CancellationToken.None));
+    }
+
+    /// <summary>Slugs remain reserved even when their category is soft-deleted.</summary>
+    [Fact]
+    public async Task Duplicate_slug_is_a_conflict()
+    {
+        var repository = new FakeCategoryRepository();
+        var service = CreateService(repository);
+        var existing = await service.CreateAsync(
+            new CreateCategoryRequest("Sofás", "sofas"),
+            CancellationToken.None);
+        await service.DeleteAsync(existing.Id, CancellationToken.None);
+
+        await Assert.ThrowsAsync<CategoryConflictException>(() => service.CreateAsync(
+            new CreateCategoryRequest("Otro", "sofas"),
+            CancellationToken.None));
+    }
+
+    /// <summary>Duplicate attribute keys are surfaced as conflicts.</summary>
+    [Fact]
+    public async Task Duplicate_attribute_key_is_a_conflict()
+    {
+        var repository = new FakeCategoryRepository();
+        var service = CreateService(repository);
+        var category = await service.CreateAsync(
+            new CreateCategoryRequest("Mesas", "mesas"),
+            CancellationToken.None);
+        var request = new CreateAttributeDefinitionRequest("material", "Material", "Text", true);
+        await service.AddAttributeAsync(category.Id, request, CancellationToken.None);
+
+        await Assert.ThrowsAsync<CategoryConflictException>(() =>
+            service.AddAttributeAsync(category.Id, request, CancellationToken.None));
+    }
+
+    /// <summary>FluentValidation rejects invalid API input before persistence.</summary>
+    [Fact]
+    public async Task Invalid_input_is_rejected_before_repository_use()
+    {
+        var repository = new FakeCategoryRepository();
+        var service = CreateService(repository);
+
+        await Assert.ThrowsAsync<ValidationException>(() => service.CreateAsync(
+            new CreateCategoryRequest("", "Not Canonical"),
+            CancellationToken.None));
+        Assert.Empty(repository.Stored);
+    }
+
+    private static CategoryService CreateService(FakeCategoryRepository repository)
+    {
+        return new CategoryService(
+            repository,
+            new CreateCategoryRequestValidator(),
+            new UpdateCategoryRequestValidator(),
+            new CreateAttributeDefinitionRequestValidator(),
+            new UpdateAttributeDefinitionRequestValidator(),
+            new FixedTimeProvider(new DateTimeOffset(2026, 9, 19, 5, 0, 0, TimeSpan.Zero)));
+    }
+
+    private sealed class FakeCategoryRepository : ICategoryRepository
+    {
+        internal List<Category> Stored { get; } = [];
+
+        internal int SaveCount { get; private set; }
+
+        public Task<IReadOnlyList<Category>> ListAsync(CancellationToken cancellationToken)
+        {
+            IReadOnlyList<Category> result = Stored.Where(category => !category.IsDeleted).ToArray();
+            return Task.FromResult(result);
+        }
+
+        public Task<Category?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(Stored.SingleOrDefault(category => category.Id == id && !category.IsDeleted));
+        }
+
+        public Task<bool> SlugExistsAsync(
+            Guid? excludedId,
+            string slug,
+            CancellationToken cancellationToken)
+        {
+            return Task.FromResult(Stored.Any(category =>
+                category.Id != excludedId && category.Slug == slug));
+        }
+
+        public Task AddAsync(Category category, CancellationToken cancellationToken)
+        {
+            Stored.Add(category);
+            return Task.CompletedTask;
+        }
+
+        public Task SaveChangesAsync(CancellationToken cancellationToken)
+        {
+            SaveCount++;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
+    }
+}
