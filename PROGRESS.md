@@ -15,7 +15,7 @@
 - Versiones: .NET objetivo 8; Node.js 24.19.0 LTS; pnpm 11.19.0; Next.js 14.2.35; PostgreSQL local 18.3; PostgreSQL Neon 18.6; EF Core 8.0.26; Npgsql EF Core 8.0.11; ASP.NET Core Identity EF 8.0.26.
 - API local: HTTP `http://localhost:5223` y HTTPS `https://localhost:7151` (perfil HTTPS); `/health` responde `200 {"status":"healthy"}`.
 - CORS de Development: `http://localhost:3000` y `http://127.0.0.1:3000`.
-- Frontend: `NEXT_PUBLIC_API_URL=http://localhost:5223`, definido localmente en `frontend/.env.local` y documentado en `.env.example`.
+- Frontend: la comunicación con la API usa Route Handlers BFF same-origin y `BACKEND_API_URL` solo server-side; el ejemplo local está documentado en `frontend/.env.example`.
 - Persistencia local: PostgreSQL en `localhost:5432`, base aislada `muebleria_dev`; `MuebleriaDbContext` está en `backend/Muebleria.Infrastructure/Persistence`.
 - Persistencia remota: proyecto exclusivo `muebleria` en Neon Free, región AWS US East 2 (Ohio), rama `production` y PostgreSQL 18.6. Se utiliza como PostgreSQL plano; Neon Auth y demás servicios adicionales no están habilitados.
 - Secretos: `ConnectionStrings:MuebleriaDb` mantiene `muebleria_dev`; la conexión directa remota se conserva separadamente como `ConnectionStrings:MuebleriaRemote` en User Secrets de `Muebleria.Api`. No hay cadenas reales en el repositorio.
@@ -53,4 +53,9 @@
 - CI remoto: el PR #1 fue fusionado el 2026-09-01 y la ejecución `push` sobre `main` (commit `ac94c8c`) completó correctamente `Backend (.NET)`, `Frontend (Next.js)` y `Docker build`.
 - Sincronización post-merge: la copia local se actualizó por fast-forward y coincide con `origin/main`; el workflow `.github/workflows/ci.yml` está presente. La rama local `chore/sprint0-ci` fue eliminada tras confirmar su fusión; la rama remota continúa presente.
 - Advertencia pendiente: el instalador MSI de Node falló por un reinicio de Windows pendiente; se usa la distribución oficial instalada en el perfil de usuario.
-- Próximo paso: Paso 10B, desplegar el backend en Render dentro del alcance de un paso separado. No se creó todavía ningún servicio Render ni despliegue Vercel.
+- Paso 10B: completado. `muebleria-api` está desplegado como único Web Service Free de Render en Ohio desde `main`, mediante `backend/Dockerfile`, con Neon como PostgreSQL administrado. `/health` y el flujo de autenticación se validaron; no hay migraciones automáticas ni auto-deploy habilitado.
+- Paso 10C.1: implementación local completada. Next.js 14 expone Route Handlers same-origin en `/api/auth/login`, `/api/auth/me`, `/api/auth/refresh` y `/api/auth/logout`; estos reenvían únicamente las cookies de autenticación al backend Render y propagan cada `Set-Cookie` por separado. La cookie refresh normaliza su `Path` de `/api/v1/auth` a `/api/auth` para que el origen Vercel la envíe a la ruta BFF equivalente; se preservan `HttpOnly`, `Secure` en producción y `SameSite=Strict`.
+- Frontend auth de producción: las llamadas del navegador ya no dependen de `NEXT_PUBLIC_API_URL`; auth y health usan rutas BFF same-origin. `BACKEND_API_URL` es una variable solo server-side necesaria en Vercel; el ejemplo local es `http://localhost:5223`. El middleware consulta la sesión real server-to-server y no concede acceso a `/admin` solo por la presencia de una cookie.
+- Pruebas 10C.1: `pnpm lint` correcto, `pnpm test` correcto (21 casos), `pnpm build` correcto y `dotnet test` correcto. No se usaron Render, Neon ni secretos reales en las pruebas BFF.
+- Pendiente manual: configurar `BACKEND_API_URL` en Vercel y desplegar el frontend; no se modificaron dashboards ni CORS. CSRF continúa pendiente antes de habilitar futuras escrituras administrativas o ampliar orígenes.
+- Próximo paso: configuración y validación manual de Vercel dentro de un paso separado.

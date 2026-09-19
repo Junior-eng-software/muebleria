@@ -1,20 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL;
+import { getAuthenticationCookieHeader } from "./lib/auth-cookies";
 
 export async function middleware(request: NextRequest) {
   if (request.nextUrl.pathname === "/admin/login") {
     return NextResponse.next();
   }
 
-  if (!apiBaseUrl) {
+  const apiBaseUrl = process.env.BACKEND_API_URL;
+  const authenticationCookies = getAuthenticationCookieHeader(
+    request.headers.get("cookie"),
+  );
+
+  if (!apiBaseUrl || !authenticationCookies) {
     return NextResponse.redirect(new URL("/admin/login", request.url));
   }
 
   try {
     const response = await fetch(new URL("/api/v1/auth/me", apiBaseUrl), {
-      headers: { cookie: request.headers.get("cookie") ?? "" },
-      cache: "no-store"
+      headers: { cookie: authenticationCookies },
+      cache: "no-store",
     });
 
     if (response.ok) {
@@ -28,5 +33,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: "/admin/:path*"
+  matcher: "/admin/:path*",
 };
