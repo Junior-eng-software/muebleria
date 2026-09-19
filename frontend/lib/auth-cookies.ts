@@ -1,7 +1,27 @@
+export const AUTH_ACCESS_COOKIE_NAME = "muebleria_access";
+export const AUTH_REFRESH_COOKIE_NAME = "muebleria_refresh";
+
 const authenticationCookieNames = new Set([
-  "muebleria_access",
-  "muebleria_refresh",
+  AUTH_ACCESS_COOKIE_NAME,
+  AUTH_REFRESH_COOKIE_NAME,
 ]);
+
+export function getCookieValue(
+  cookieHeader: string | null,
+  cookieName: string,
+): string | undefined {
+  if (!cookieHeader) {
+    return undefined;
+  }
+
+  const cookiePrefix = `${cookieName}=`;
+  const cookie = cookieHeader
+    .split(";")
+    .map((entry) => entry.trim())
+    .find((entry) => entry.startsWith(cookiePrefix));
+
+  return cookie?.slice(cookiePrefix.length);
+}
 
 /**
  * Keeps the BFF's server-to-server requests limited to the authentication

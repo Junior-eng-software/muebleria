@@ -1,8 +1,42 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { CSRF_ERROR_CODE } from "./lib/csrf-constants";
 import { getAuthenticationCookieHeader } from "./lib/auth-cookies";
+import { validateCsrfRequest } from "./lib/server/csrf";
+
+const mutatingMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+function isCsrfProtectedWrite(request: NextRequest): boolean {
+  if (!mutatingMethods.has(request.method)) {
+    return false;
+  }
+
+  return (
+    request.nextUrl.pathname === "/api/auth/logout" ||
+    request.nextUrl.pathname === "/api/admin" ||
+    request.nextUrl.pathname.startsWith("/api/admin/")
+  );
+}
 
 export async function middleware(request: NextRequest) {
+  if (isCsrfProtectedWrite(request)) {
+    if (!(await validateCsrfRequest(request))) {
+      return NextResponse.json(
+        { error: { code: CSRF_ERROR_CODE } },
+        {
+          status: 403,
+          headers: { "Cache-Control": "no-store" },
+        },
+      );
+    }
+
+    return NextResponse.next();
+  }
+
+  if (!request.nextUrl.pathname.startsWith("/admin")) {
+    return NextResponse.next();
+  }
+
   if (request.nextUrl.pathname === "/admin/login") {
     return NextResponse.next();
   }
@@ -33,5 +67,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: "/admin/:path*",
+  matcher: ["/admin/:path*", "/api/admin/:path*", "/api/auth/logout"],
 };

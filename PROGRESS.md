@@ -1,6 +1,6 @@
 # Progreso técnico
 
-- Sprint actual: Sprint 0 — COMPLETADO.
+- Sprint actual: Sprint 1. Sprint 0 permanece COMPLETADO; TD-01 es el prerrequisito técnico de seguridad antes de iniciar los writes administrativos de US-09.
 - Paso 1: completado. Estructura .NET 8 con Clean Architecture, proyectos de prueba y endpoint técnico `GET /health`.
 - Paso 2: completado. Frontend Next.js 14 preparado con pnpm, TypeScript estricto, Tailwind, ESLint y Prettier.
 - Paso 3: completado. Comunicación técnica frontend-backend validada.
@@ -36,7 +36,7 @@
 - UI temporal: `/admin` muestra sesión administrativa, email y logout; logout llama al backend y limpia solo el estado de sesión del frontend antes de redirigir.
 - Frontend dependencies: `react-hook-form`, `zod`, `@hookform/resolvers`, `vitest`, Testing Library, jsdom y `@vitejs/plugin-react`.
 - Frontend tests: 21 casos Vitest correctos; cubren validación de formulario, login exitoso/401/429, sesión válida, refresh exitoso/fallido, logout, BFF y guard de `/admin`. La validación E2E en producción confirmó bloqueo sin sesión, login, sesión persistente tras F5 y bloqueo posterior a logout.
-- CSRF: pendiente para futuras operaciones de escritura. `SameSite=Strict` mitiga el escenario actual, pero no sustituye un mecanismo anti-CSRF explícito si se amplían orígenes o se habilitan flujos cross-site.
+- CSRF: TD-01 implementa signed double-submit en el salto Browser → BFF. El token contiene entropía criptográfica, se firma con HMAC mediante `CSRF_SECRET`, se liga a la cookie refresh HttpOnly de la sesión y se valida centralmente en middleware para cualquier POST/PUT/PATCH/DELETE bajo `/api/admin` y para logout. Los fallos devuelven 403 sin refresh ni retry; login, refresh y el endpoint autenticado de recuperación mantienen excepciones deliberadas.
 - Docker backend: `backend/Dockerfile` usa build multi-stage con `mcr.microsoft.com/dotnet/sdk:8.0.419-bookworm-slim` y runtime `mcr.microsoft.com/dotnet/aspnet:8.0.26-bookworm-slim`; publica únicamente `Muebleria.Api` y ejecuta como `$APP_UID` no root.
 - Docker runtime: escucha en `0.0.0.0` mediante `ASPNETCORE_URLS`, toma `PORT` del entorno con fallback `8080`, no configura HTTPS interno y mantiene logs estándar en stdout/stderr.
 - Docker configuración: requiere `ConnectionStrings__MuebleriaDb`, variables `Jwt__*` e `InitialAdmin__*`. Para PostgreSQL del host en Docker Desktop/Windows, la cadena usa `host.docker.internal` sin alterar User Secrets normales.
@@ -58,5 +58,9 @@
 - Frontend Vercel: desplegado en `https://muebleria-nu.vercel.app`. Auth y health usan rutas BFF same-origin con `BACKEND_API_URL` solo server-side; `/api/health` responde healthy y el navegador no llama directamente a Render para autenticación.
 - Validación final: GitHub Actions está operativo y los jobs backend, frontend y Docker están verdes. Render ejecuta `muebleria-api`; Neon mantiene PostgreSQL con migraciones explícitas; el backend Docker conserva ejecución no-root y no realiza migraciones automáticas. La validación E2E de producción confirmó `/admin` bloqueado sin sesión, login, `/admin` autenticado, persistencia tras F5, logout y bloqueo posterior.
 - Cierre Sprint 0: COMPLETADO. Infraestructura final: GitHub → Vercel Next.js/BFF → Render ASP.NET Core 8 → Neon PostgreSQL. Identity mantiene el rol `Admin` y el administrador inicial idempotente; JWT y refresh tokens permanecen en cookies HttpOnly, Secure y SameSite=Strict. Health checks de Vercel y Render están validados.
-- Pendientes posteriores: implementar protección CSRF double-submit antes de habilitar operaciones administrativas autenticadas de escritura (POST/PUT/PATCH/DELETE). Dominio personalizado, analítica y demás mejoras posteriores continúan fuera del alcance del Sprint 0.
-- Próximo trabajo funcional: Sprint 1 — US-09: Categorías y atributos.
+- TD-01 — Protección CSRF para writes administrativos: deuda técnica heredada de US-08, estimada en 3 PH y consumida al inicio del Sprint 1. Bloquea los writes de US-09 hasta fusionar este cambio, configurar `CSRF_SECRET` manualmente en Vercel y validar producción. El impacto reduce en 3 PH la capacidad restante, sin descomprometer automáticamente US-10 ni alterar el roadmap funcional de US-09 e inicio de US-10.
+- Ciclo CSRF: login y refresh emiten/rotan una cookie `muebleria_csrf` legible por el cliente, Secure en producción, SameSite=Strict y ligada a la sesión refresh; `GET /api/auth/csrf` la recupera solo tras validar la sesión real; logout exige CSRF válido y solo entonces limpia auth y CSRF.
+- Auditoría BFF: `next.config.mjs` no define rewrites, redirects ni proxy genérico, no existe `vercel.json` y no hay una ruta conocida que evite los Route Handlers. Render recibe cookies exclusivamente server-to-server; las cookies host-only de Vercel no autentican solicitudes directas del navegador contra Render, CORS de producción no se abrió y el backend no recibió una validación CSRF decorativa.
+- Validación TD-01: `pnpm lint`, 47 pruebas Vitest, `pnpm build` y `dotnet test` correctos; sin cambios de BD ni migraciones. `CSRF_SECRET` queda pendiente de configuración manual en Vercel después del merge.
+- Pendientes posteriores: dominio personalizado, analítica y demás mejoras posteriores continúan fuera del alcance actual.
+- Próximo trabajo funcional: Sprint 1 — US-09: Categorías y atributos, aún no iniciada por este ticket.

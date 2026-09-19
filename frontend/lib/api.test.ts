@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, getCurrentSession, getHealth, login, logout } from "./api";
+import { CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "./csrf-constants";
 
 const session = {
   userId: "user-1",
@@ -17,6 +18,7 @@ function jsonResponse(status: number, body: unknown = {}) {
 
 describe("API authentication client", () => {
   beforeEach(() => {
+    document.cookie = `${CSRF_COOKIE_NAME}=; Max-Age=0; Path=/`;
     vi.stubGlobal("fetch", vi.fn());
   });
 
@@ -87,12 +89,33 @@ describe("API authentication client", () => {
   });
 
   it("logs out without attempting to delete HttpOnly cookies in JavaScript", async () => {
+    document.cookie = `${CSRF_COOKIE_NAME}=test-csrf; Path=/`;
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
 
     await expect(logout()).resolves.toBeUndefined();
     expect(fetch).toHaveBeenCalledWith(
       "/api/auth/logout",
-      expect.objectContaining({ credentials: "include", method: "POST" }),
+      expect.objectContaining({
+        credentials: "include",
+        method: "POST",
+        headers: expect.any(Headers),
+      }),
     );
+    const logoutInit = vi.mocked(fetch).mock.calls[0][1] as RequestInit;
+    expect(new Headers(logoutInit.headers).get(CSRF_HEADER_NAME)).toBe(
+      "test-csrf",
+    );
+  });
+
+  it("does not refresh or retry a logout rejected with CSRF 403", async () => {
+    document.cookie = `${CSRF_COOKIE_NAME}=test-csrf; Path=/`;
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse(403, {
+        error: { code: "CSRF_VALIDATION_FAILED" },
+      }),
+    );
+
+    await expect(logout()).rejects.toMatchObject<ApiError>({ status: 403 });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

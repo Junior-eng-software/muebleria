@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { splitSetCookieHeader } from "../../../lib/server/set-cookie";
 import {
   normalizeAuthenticationCookiePath,
   proxyBackendRequest,
-  splitSetCookieHeader,
 } from "./proxy";
 
 const accessCookie =
