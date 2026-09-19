@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Muebleria.Domain.Categories;
 using Muebleria.Infrastructure.Authentication;
 using Muebleria.Infrastructure.Identity;
 
@@ -17,6 +18,11 @@ public sealed class MuebleriaDbContext(DbContextOptions<MuebleriaDbContext> opti
     /// Gets the persisted opaque refresh tokens.
     /// </summary>
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    /// <summary>
+    /// Gets the category aggregate roots.
+    /// </summary>
+    public DbSet<Category> Categories => Set<Category>();
 
     /// <summary>
     /// Configures model mappings supplied by future persistence features.
@@ -38,6 +44,40 @@ public sealed class MuebleriaDbContext(DbContextOptions<MuebleriaDbContext> opti
                 .WithMany()
                 .HasForeignKey(token => token.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Category>(entity =>
+        {
+            entity.ToTable("Categories");
+            entity.HasKey(category => category.Id);
+            entity.Property(category => category.Id).ValueGeneratedNever();
+            entity.Property(category => category.Name).HasMaxLength(200).IsRequired();
+            entity.Property(category => category.Slug).HasMaxLength(200).IsRequired();
+            entity.Property(category => category.IsDeleted).IsRequired();
+            entity.Property(category => category.DeletedAt);
+            entity.HasIndex(category => category.Slug).IsUnique();
+            entity.HasQueryFilter(category => !category.IsDeleted);
+
+            entity.OwnsMany(category => category.AttributeDefinitions, attributes =>
+            {
+                attributes.ToTable("AttributeDefinitions");
+                attributes.WithOwner().HasForeignKey("CategoryId");
+                attributes.Property<Guid>("CategoryId");
+                attributes.Property(attribute => attribute.Key)
+                    .HasMaxLength(100)
+                    .ValueGeneratedNever()
+                    .IsRequired();
+                attributes.Property(attribute => attribute.Name).HasMaxLength(200).IsRequired();
+                attributes.Property(attribute => attribute.DataType)
+                    .HasConversion<string>()
+                    .HasMaxLength(20)
+                    .IsRequired();
+                attributes.Property(attribute => attribute.IsFilterable).IsRequired();
+                attributes.HasKey("CategoryId", nameof(AttributeDefinition.Key));
+            });
+
+            entity.Navigation(category => category.AttributeDefinitions)
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
         });
     }
 }

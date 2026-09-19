@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Muebleria.Application.Authentication;
+using Muebleria.Application.Categories;
 using Muebleria.Infrastructure.Authentication;
 using Muebleria.Infrastructure.Identity;
 using Muebleria.Infrastructure.Persistence;
@@ -49,6 +50,7 @@ public static class DependencyInjection
         services.AddOptions<InitialAdminOptions>()
             .Bind(configuration.GetSection(InitialAdminOptions.SectionName));
         services.AddScoped<IAuthenticationService, AuthenticationService>();
+        services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddSingleton<JwtTokenGenerator>();
 
         return services;
