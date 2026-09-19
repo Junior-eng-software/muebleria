@@ -1,13 +1,13 @@
 # Progreso técnico
 
-- Sprint actual: Sprint 0.
+- Sprint actual: Sprint 0 — COMPLETADO.
 - Paso 1: completado. Estructura .NET 8 con Clean Architecture, proyectos de prueba y endpoint técnico `GET /health`.
 - Paso 2: completado. Frontend Next.js 14 preparado con pnpm, TypeScript estricto, Tailwind, ESLint y Prettier.
 - Paso 3: completado. Comunicación técnica frontend-backend validada.
 - Paso 4: completado. PostgreSQL y EF Core configurados en Infrastructure; conectividad real validada mediante `MuebleriaDbContext`.
 - Paso 5: completado. ASP.NET Core Identity con usuarios, roles y migración real persistida en PostgreSQL.
 - Paso 6: completado. Autenticación administrativa con JWT en cookies HttpOnly, refresh token opaco con rotación/revocación y endpoints de sesión.
-- Paso 7: implementación completada; queda pendiente únicamente la validación manual de login válido en el navegador aislado, que no puede acceder a User Secrets ni al portapapeles del sistema sin exponer credenciales.
+- Paso 7: completado. La autenticación administrativa y la sesión persistente quedaron validadas manualmente en producción sin exponer credenciales, cookies ni tokens.
 - Paso 8: completado. La imagen backend se construyó y validó en Docker Desktop con ejecución real no-root, PostgreSQL del host, health check y autenticación básica.
 - Paso 8.5: completado. El proyecto completo se inicializó como un único repositorio Git y se publicó como checkpoint privado en GitHub.
 - Paso 9: completado. El PR #1 (`ci: add initial GitHub Actions pipeline`) fue fusionado en `main`; la ejecución de CI sobre `main` validó backend, frontend y Docker correctamente.
@@ -32,10 +32,10 @@
 - Verificaciones: `dotnet restore`, `dotnet build`, `dotnet test`, `pnpm build`, `pnpm lint`, petición directa a `/health`, conectividad PostgreSQL y consumo real desde Next.js correctos; sin errores CORS ni de consola. La prueba manual de auth validó 200 en login, `/me` y refresh; 401 en login inválido, reuse de refresh y `/me` posterior a logout.
 - Pruebas: `Muebleria.Api.Tests` contiene una prueba de integración que crea y elimina un usuario temporal, comprueba login inválido/válido y acceso a `/api/v1/auth/me`.
 - Frontend auth: login en `/admin/login`; `lib/api.ts` centraliza `fetch` con `credentials: "include"`, `/auth/me`, logout y un refresh único/reintento único ante `401`. No hay JWT en Web Storage ni se manipulan cookies HttpOnly desde JavaScript.
-- Protección admin: el middleware de Next consulta `/api/v1/auth/me` reenviando el encabezado `Cookie` y redirige sesiones inválidas a `/admin/login`; el guardia cliente revalida la sesión tras hidratar. Esto funciona en Development mientras frontend y API comparten host (`localhost`, aun con puertos distintos). En producción con hosts distintos se necesitará un BFF o una estrategia de cookies de dominio revisada.
+- Protección admin: el middleware de Next consulta la sesión real y redirige sesiones inválidas a `/admin/login`; el guardia cliente revalida la sesión tras hidratar. En producción, el BFF same-origin de Vercel reenvía exclusivamente las cookies de autenticación a Render, por lo que el navegador no llama directamente al backend para auth.
 - UI temporal: `/admin` muestra sesión administrativa, email y logout; logout llama al backend y limpia solo el estado de sesión del frontend antes de redirigir.
 - Frontend dependencies: `react-hook-form`, `zod`, `@hookform/resolvers`, `vitest`, Testing Library, jsdom y `@vitejs/plugin-react`.
-- Frontend tests: 11 casos Vitest correctos; cubren validación de formulario, login exitoso/401/429, sesión válida, refresh exitoso/fallido y logout. El navegador verificó redirección de `/admin` sin sesión y mensaje de credenciales inválidas.
+- Frontend tests: 21 casos Vitest correctos; cubren validación de formulario, login exitoso/401/429, sesión válida, refresh exitoso/fallido, logout, BFF y guard de `/admin`. La validación E2E en producción confirmó bloqueo sin sesión, login, sesión persistente tras F5 y bloqueo posterior a logout.
 - CSRF: pendiente para futuras operaciones de escritura. `SameSite=Strict` mitiga el escenario actual, pero no sustituye un mecanismo anti-CSRF explícito si se amplían orígenes o se habilitan flujos cross-site.
 - Docker backend: `backend/Dockerfile` usa build multi-stage con `mcr.microsoft.com/dotnet/sdk:8.0.419-bookworm-slim` y runtime `mcr.microsoft.com/dotnet/aspnet:8.0.26-bookworm-slim`; publica únicamente `Muebleria.Api` y ejecuta como `$APP_UID` no root.
 - Docker runtime: escucha en `0.0.0.0` mediante `ASPNETCORE_URLS`, toma `PORT` del entorno con fallback `8080`, no configura HTTPS interno y mantiene logs estándar en stdout/stderr.
@@ -54,8 +54,9 @@
 - Sincronización post-merge: la copia local se actualizó por fast-forward y coincide con `origin/main`; el workflow `.github/workflows/ci.yml` está presente. La rama local `chore/sprint0-ci` fue eliminada tras confirmar su fusión; la rama remota continúa presente.
 - Advertencia pendiente: el instalador MSI de Node falló por un reinicio de Windows pendiente; se usa la distribución oficial instalada en el perfil de usuario.
 - Paso 10B: completado. `muebleria-api` está desplegado como único Web Service Free de Render en Ohio desde `main`, mediante `backend/Dockerfile`, con Neon como PostgreSQL administrado. `/health` y el flujo de autenticación se validaron; no hay migraciones automáticas ni auto-deploy habilitado.
-- Paso 10C.1: implementación local completada. Next.js 14 expone Route Handlers same-origin en `/api/auth/login`, `/api/auth/me`, `/api/auth/refresh` y `/api/auth/logout`; estos reenvían únicamente las cookies de autenticación al backend Render y propagan cada `Set-Cookie` por separado. La cookie refresh normaliza su `Path` de `/api/v1/auth` a `/api/auth` para que el origen Vercel la envíe a la ruta BFF equivalente; se preservan `HttpOnly`, `Secure` en producción y `SameSite=Strict`.
-- Frontend auth de producción: las llamadas del navegador ya no dependen de `NEXT_PUBLIC_API_URL`; auth y health usan rutas BFF same-origin. `BACKEND_API_URL` es una variable solo server-side necesaria en Vercel; el ejemplo local es `http://localhost:5223`. El middleware consulta la sesión real server-to-server y no concede acceso a `/admin` solo por la presencia de una cookie.
-- Pruebas 10C.1: `pnpm lint` correcto, `pnpm test` correcto (21 casos), `pnpm build` correcto y `dotnet test` correcto. No se usaron Render, Neon ni secretos reales en las pruebas BFF.
-- Pendiente manual: configurar `BACKEND_API_URL` en Vercel y desplegar el frontend; no se modificaron dashboards ni CORS. CSRF continúa pendiente antes de habilitar futuras escrituras administrativas o ampliar orígenes.
-- Próximo paso: configuración y validación manual de Vercel dentro de un paso separado.
+- Paso 10C.1: completado. Next.js 14 expone Route Handlers same-origin en `/api/auth/login`, `/api/auth/me`, `/api/auth/refresh` y `/api/auth/logout`; estos reenvían únicamente las cookies de autenticación a Render y propagan cada `Set-Cookie` por separado. La cookie refresh normaliza su `Path` de `/api/v1/auth` a `/api/auth` para que el origen Vercel la envíe a la ruta BFF equivalente; se preservan `HttpOnly`, `Secure` en producción y `SameSite=Strict`.
+- Frontend Vercel: desplegado en `https://muebleria-nu.vercel.app`. Auth y health usan rutas BFF same-origin con `BACKEND_API_URL` solo server-side; `/api/health` responde healthy y el navegador no llama directamente a Render para autenticación.
+- Validación final: GitHub Actions está operativo y los jobs backend, frontend y Docker están verdes. Render ejecuta `muebleria-api`; Neon mantiene PostgreSQL con migraciones explícitas; el backend Docker conserva ejecución no-root y no realiza migraciones automáticas. La validación E2E de producción confirmó `/admin` bloqueado sin sesión, login, `/admin` autenticado, persistencia tras F5, logout y bloqueo posterior.
+- Cierre Sprint 0: COMPLETADO. Infraestructura final: GitHub → Vercel Next.js/BFF → Render ASP.NET Core 8 → Neon PostgreSQL. Identity mantiene el rol `Admin` y el administrador inicial idempotente; JWT y refresh tokens permanecen en cookies HttpOnly, Secure y SameSite=Strict. Health checks de Vercel y Render están validados.
+- Pendientes posteriores: implementar protección CSRF double-submit antes de habilitar operaciones administrativas autenticadas de escritura (POST/PUT/PATCH/DELETE). Dominio personalizado, analítica y demás mejoras posteriores continúan fuera del alcance del Sprint 0.
+- Próximo trabajo funcional: Sprint 1 — US-09: Categorías y atributos.
