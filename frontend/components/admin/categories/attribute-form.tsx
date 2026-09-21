@@ -1,107 +1,192 @@
-import { FormEvent } from "react";
+"use client";
 
-export interface AttributeFormData {
-  key: string;
-  name: string;
-  dataType: "Text" | "Number" | "Boolean";
-  isFilterable: boolean;
-}
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+
+const kebabCasePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const attributeSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .min(1, "La key es obligatoria.")
+    .max(100, "La key no puede superar los 100 caracteres.")
+    .refine(
+      (value) => kebabCasePattern.test(value),
+      "La key debe usar minúsculas, números y guiones.",
+    ),
+  name: z
+    .string()
+    .trim()
+    .min(1, "El nombre es obligatorio.")
+    .max(200, "El nombre no puede superar los 200 caracteres."),
+  dataType: z.enum(["Text", "Number", "Boolean"]),
+  isFilterable: z.boolean(),
+});
+
+export type AttributeFormData = z.infer<typeof attributeSchema>;
 
 interface AttributeFormProps {
   initialData?: AttributeFormData;
-  onSubmit: (data: AttributeFormData) => void;
+  onSubmit: (data: AttributeFormData) => Promise<void>;
   onCancel: () => void;
   isSubmitting?: boolean;
   isEditing?: boolean;
+  requestError?: string;
+  fieldErrors?: Partial<Record<keyof AttributeFormData, string>>;
 }
 
-export function AttributeForm({ initialData, onSubmit, onCancel, isSubmitting, isEditing }: AttributeFormProps) {
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    onSubmit({
-      key: isEditing ? (initialData?.key || "") : (formData.get("key") as string),
-      name: formData.get("name") as string,
-      dataType: formData.get("dataType") as "Text" | "Number" | "Boolean",
-      isFilterable: formData.get("isFilterable") === "true",
+export function AttributeForm({
+  initialData,
+  onSubmit,
+  onCancel,
+  isSubmitting: isSubmittingOverride,
+  isEditing,
+  requestError,
+  fieldErrors,
+}: AttributeFormProps) {
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<AttributeFormData>({
+    resolver: zodResolver(attributeSchema),
+    defaultValues: initialData ?? {
+      key: "",
+      name: "",
+      dataType: "Text",
+      isFilterable: false,
+    },
+  });
+
+  const initialKey = initialData?.key ?? "";
+  const initialName = initialData?.name ?? "";
+  const initialDataType = initialData?.dataType ?? "Text";
+  const initialIsFilterable = initialData?.isFilterable ?? false;
+
+  useEffect(() => {
+    reset({
+      key: initialKey,
+      name: initialName,
+      dataType: initialDataType,
+      isFilterable: initialIsFilterable,
     });
-  };
+  }, [initialDataType, initialIsFilterable, initialKey, initialName, reset]);
+
+  const submitting = isSubmitting || Boolean(isSubmittingOverride);
+  const keyError = errors.key?.message ?? fieldErrors?.key;
+  const nameError = errors.name?.message ?? fieldErrors?.name;
+  const dataTypeError = errors.dataType?.message ?? fieldErrors?.dataType;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
       <div>
-        <label htmlFor="attr-key" className="block text-sm font-medium mb-1">Key (Identificador estable)</label>
+        <label htmlFor="attr-key" className="mb-1 block text-sm font-medium">
+          Key (Identificador estable)
+        </label>
         <input
           id="attr-key"
-          name="key"
           type="text"
-          defaultValue={initialData?.key}
           readOnly={isEditing}
           disabled={isEditing}
-          className={`w-full border rounded p-2 focus:ring-2 focus:ring-black outline-none ${isEditing ? 'bg-gray-100 text-gray-500' : ''}`}
+          aria-invalid={Boolean(keyError)}
           aria-describedby="attr-key-error"
+          className={`w-full rounded border p-2 outline-none focus:ring-2 focus:ring-black ${isEditing ? "bg-gray-100 text-gray-500" : ""}`}
+          {...register("key")}
         />
-        <p id="attr-key-error" className="text-red-500 text-sm min-h-[1.25rem] mt-1"></p>
+        <p
+          id="attr-key-error"
+          role={keyError ? "alert" : undefined}
+          className="mt-1 min-h-[1.25rem] text-sm text-red-500"
+        >
+          {keyError}
+        </p>
       </div>
 
       <div>
-        <label htmlFor="attr-name" className="block text-sm font-medium mb-1">Nombre (Visible para el usuario)</label>
+        <label htmlFor="attr-name" className="mb-1 block text-sm font-medium">
+          Nombre (Visible para el usuario)
+        </label>
         <input
           id="attr-name"
-          name="name"
           type="text"
-          defaultValue={initialData?.name}
-          className="w-full border rounded p-2 focus:ring-2 focus:ring-black outline-none"
+          aria-invalid={Boolean(nameError)}
           aria-describedby="attr-name-error"
+          className="w-full rounded border p-2 outline-none focus:ring-2 focus:ring-black"
+          {...register("name")}
         />
-        <p id="attr-name-error" className="text-red-500 text-sm min-h-[1.25rem] mt-1"></p>
+        <p
+          id="attr-name-error"
+          role={nameError ? "alert" : undefined}
+          className="mt-1 min-h-[1.25rem] text-sm text-red-500"
+        >
+          {nameError}
+        </p>
       </div>
 
       <div>
-        <label htmlFor="attr-datatype" className="block text-sm font-medium mb-1">Tipo de dato</label>
+        <label
+          htmlFor="attr-datatype"
+          className="mb-1 block text-sm font-medium"
+        >
+          Tipo de dato
+        </label>
         <select
           id="attr-datatype"
-          name="dataType"
-          defaultValue={initialData?.dataType || "Text"}
-          className="w-full border rounded p-2 focus:ring-2 focus:ring-black outline-none bg-white"
+          aria-invalid={Boolean(dataTypeError)}
           aria-describedby="attr-datatype-error"
+          className="w-full rounded border bg-white p-2 outline-none focus:ring-2 focus:ring-black"
+          {...register("dataType")}
         >
           <option value="Text">Texto</option>
           <option value="Number">Número</option>
           <option value="Boolean">Booleano</option>
         </select>
-        <p id="attr-datatype-error" className="text-red-500 text-sm min-h-[1.25rem] mt-1"></p>
+        <p
+          id="attr-datatype-error"
+          role={dataTypeError ? "alert" : undefined}
+          className="mt-1 min-h-[1.25rem] text-sm text-red-500"
+        >
+          {dataTypeError}
+        </p>
       </div>
 
-      <div className="flex items-center gap-2 mt-2">
+      <div className="mt-2 flex items-center gap-2">
         <input
           id="attr-filterable"
-          name="isFilterable"
           type="checkbox"
-          value="true"
-          defaultChecked={initialData?.isFilterable}
           className="h-4 w-4 rounded border-gray-300 focus:ring-black"
+          {...register("isFilterable")}
         />
         <label htmlFor="attr-filterable" className="text-sm font-medium">
           Es filtrable (Se usará como filtro en el catálogo)
         </label>
       </div>
 
+      {requestError && (
+        <p role="alert" className="text-sm text-red-600">
+          {requestError}
+        </p>
+      )}
+
       <div className="flex justify-end gap-3 pt-4">
-        <button 
-          type="button" 
+        <button
+          type="button"
           onClick={onCancel}
-          className="px-4 py-2 border rounded hover:bg-gray-50"
-          disabled={isSubmitting}
+          className="rounded border px-4 py-2 hover:bg-gray-50"
+          disabled={submitting}
         >
           Cancelar
         </button>
-        <button 
-          type="submit" 
-          disabled={isSubmitting}
-          className="px-4 py-2 bg-black text-white rounded hover:bg-gray-800 disabled:opacity-50"
+        <button
+          type="submit"
+          disabled={submitting}
+          className="rounded bg-black px-4 py-2 text-white hover:bg-gray-800 disabled:opacity-50"
         >
-          {isSubmitting ? "Guardando..." : "Guardar atributo"}
+          {submitting ? "Guardando..." : "Guardar atributo"}
         </button>
       </div>
     </form>
