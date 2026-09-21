@@ -66,5 +66,7 @@
 - US-09 — Categorías y atributos: INICIADA. El Paso 11B backend está completado con `Category` como aggregate root, soft delete y filtro global; `AttributeDefinition` permanece value object owned sin soft delete propio y usa una `Key` estable por categoría.
 - Backend US-09: CRUD administrativo de categorías y gestión de atributos disponibles bajo `/api/v1/admin/categories`, protegidos por rol `Admin`, con FluentValidation y contratos 400/401/403/404/409.
 - Validación US-09: `dotnet restore`, build Release y 19 pruebas Domain/Application/API correctas. La migración se validó en `muebleria_dev`, desde cero contra PostgreSQL efímero y en Neon Production; PK, FK con cascada, unicidad de slug, clave compuesta de atributos, Identity y `RefreshTokens` fueron verificados.
-- Paso 11C: completado. El rollout de esquema de US-09 en Neon Production está aplicado y verificado; no se sembraron categorías ni atributos y Render todavía ejecuta el backend anterior.
-- Próximo trabajo funcional: desplegar y validar el backend US-09 en Render antes de implementar el frontend/BFF administrativo. US-09 sigue iniciada, no completada.
+- Paso 11C: completado. El rollout de esquema de US-09 en Neon Production está aplicado y verificado; no se sembraron categorías ni atributos.
+- Backend US-09 en Render: desplegado y validado. El listado administrativo autenticado responde `200 []` y el acceso anónimo conserva `401`.
+- Paso 11D: completado. El BFF same-origin de categorías y atributos opera bajo `/api/admin/categories`, conserva los contratos backend y queda protegido por el middleware TD-01 Signed Double-Submit para writes.
+- Próximo trabajo funcional: UI administrativa de categorías y atributos + validación E2E. US-09 sigue iniciada, no completada.
