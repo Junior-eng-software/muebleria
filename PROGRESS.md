@@ -69,12 +69,14 @@
 - Paso 11C: completado. El rollout de esquema de US-09 en Neon Production está aplicado y verificado; no se sembraron categorías ni atributos.
 - Backend US-09 en Render: desplegado y validado. El listado administrativo autenticado responde `200 []` y el acceso anónimo conserva `401`.
 - Paso 11D: completado. El BFF same-origin de categorías y atributos opera bajo `/api/admin/categories`, conserva los contratos backend y queda protegido por el middleware TD-01 Signed Double-Submit para writes.
-- Paso 11E-A: prototipo UI administrativo de US-09 completado; UI todavía no conectada al BFF; no existe validación funcional implementada en este paso; integración funcional pendiente en 11E-B.
-- Próximo trabajo funcional: integración funcional pendiente en 11E-B. US-09 sigue iniciada, no completada.
+### Evaluación Handoff Antigravity/Codex (Sprint 1 - 11E)
+- 11E-A es un prototipo presentacional;
+- 11E-B debe conectar la UI preservando su estructura;
+- la heurística Antigravity -> presentación / Codex -> lógica sigue en evaluación dentro de Mueblería;
+- el resultado del handoff 11E-B determinará si la regla se persiste después en AGENTS.md.
 
- # # #   E v a l u a c i � n   H a n d o f f   A n t i g r a v i t y / C o d e x   ( S p r i n t   1   -   1 1 E ) 
- -   1 1 E - A   e s   u n   p r o t o t i p o   p r e s e n t a c i o n a l ; 
- -   1 1 E - B   d e b e   c o n e c t a r   l a   U I   p r e s e r v a n d o   s u   e s t r u c t u r a ; 
- -   l a   h e u r � s t i c a   A n t i g r a v i t y   - >   p r e s e n t a c i � n   /   C o d e x   - >   l � g i c a   s i g u e   e n   e v a l u a c i � n   d e n t r o   d e   M u e b l e r � a ; 
- -   e l   r e s u l t a d o   d e l   h a n d o f f   1 1 E - B   d e t e r m i n a r �   s i   l a   r e g l a   s e   p e r s i s t e   d e s p u � s   e n   A G E N T S . m d .  
- 
+- Paso 11E-A: prototipo UI administrativo de US-09 completado como base visual aprobada.
+- Paso 11E-B: integración funcional completada localmente. Listado, detalle, creación, edición y soft delete de categorías, además de la gestión de atributos, usan el cliente BFF same-origin y sus helpers centralizados de CSRF/refresh.
+- Validación UI US-09: React Hook Form y Zod reflejan las reglas reales de FluentValidation; se cubren errores 400/401/403/404/409, loading, empty, confirmaciones y estados de envío. TD-01 permanece sin cambios.
+- Handoff Antigravity/Codex 11E: Menor. Se preservaron layout, componentes, responsive y diálogos de 11E-A; solo se corrigió la ruta técnica de detalle de `[slug]` a `[id]` porque el contrato BFF/backend consulta por UUID, manteniendo `slug` como dato de negocio.
+- Próximo trabajo funcional: merge de 11E-B, deployment automático de Vercel y validación E2E 11E-C. US-09 sigue iniciada, no completada.
