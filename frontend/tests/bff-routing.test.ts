@@ -28,4 +28,24 @@ describe("BFF routing security", () => {
       /localStorage|sessionStorage/u,
     );
   });
+
+  it("keeps category routes constrained to the fixed administrative backend path", () => {
+    const projectRoot = process.cwd();
+    const proxySource = readFileSync(
+      resolve(projectRoot, "app/api/admin/categories/proxy.ts"),
+      "utf8",
+    );
+    const clientSource = readFileSync(
+      resolve(projectRoot, "lib/admin/categories.ts"),
+      "utf8",
+    );
+
+    expect(proxySource).toContain('"/api/v1/admin/categories"');
+    expect(proxySource).not.toMatch(/searchParams|backendUrl|new URL\(/u);
+    expect(clientSource).toContain('"/api/admin/categories"');
+    expect(clientSource).not.toContain("BACKEND_API_URL");
+    expect(`${proxySource}\n${clientSource}`).not.toMatch(
+      /localStorage|sessionStorage/u,
+    );
+  });
 });

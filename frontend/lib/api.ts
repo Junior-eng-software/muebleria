@@ -12,6 +12,7 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message = "La solicitud a la API no pudo completarse.",
+    public readonly body?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -66,10 +67,29 @@ async function apiRequest(
 
 async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    throw new ApiError(response.status);
+    const errorBody = await response.json().catch(() => undefined);
+    throw new ApiError(response.status, undefined, errorBody);
   }
 
   return (await response.json()) as T;
+}
+
+/**
+ * Reads a JSON endpoint through the existing same-origin session and CSRF
+ * pipeline. ApiError preserves both status and parsed error payload for UI.
+ */
+export async function apiJson<T>(
+  path: string,
+  init: RequestInit = {},
+  csrfProtected = false,
+): Promise<T> {
+  const response = await apiRequest(path, init, true, csrfProtected);
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return readJson<T>(response);
 }
 
 export async function getHealth(): Promise<HealthResponse> {
