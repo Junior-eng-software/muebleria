@@ -69,4 +69,12 @@
 - Paso 11C: completado. El rollout de esquema de US-09 en Neon Production estÃ¡ aplicado y verificado; no se sembraron categorÃ­as ni atributos.
 - Backend US-09 en Render: desplegado y validado. El listado administrativo autenticado responde `200 []` y el acceso anÃ³nimo conserva `401`.
 - Paso 11D: completado. El BFF same-origin de categorÃ­as y atributos opera bajo `/api/admin/categories`, conserva los contratos backend y queda protegido por el middleware TD-01 Signed Double-Submit para writes.
-- PrÃ³ximo trabajo funcional: UI administrativa de categorÃ­as y atributos + validaciÃ³n E2E. US-09 sigue iniciada, no completada.
+- Paso 11E-A: prototipo UI administrativo de US-09 completado; UI todavÃ­a no conectada al BFF; no existe validaciÃ³n funcional implementada en este paso; integraciÃ³n funcional pendiente en 11E-B.
+- PrÃ³ximo trabajo funcional: integraciÃ³n funcional pendiente en 11E-B. US-09 sigue iniciada, no completada.
+
+ # # #   E v a l u a c i ó n   H a n d o f f   A n t i g r a v i t y / C o d e x   ( S p r i n t   1   -   1 1 E ) 
+ -   1 1 E - A   e s   u n   p r o t o t i p o   p r e s e n t a c i o n a l ; 
+ -   1 1 E - B   d e b e   c o n e c t a r   l a   U I   p r e s e r v a n d o   s u   e s t r u c t u r a ; 
+ -   l a   h e u r í s t i c a   A n t i g r a v i t y   - >   p r e s e n t a c i ó n   /   C o d e x   - >   l ó g i c a   s i g u e   e n   e v a l u a c i ó n   d e n t r o   d e   M u e b l e r í a ; 
+ -   e l   r e s u l t a d o   d e l   h a n d o f f   1 1 E - B   d e t e r m i n a r á   s i   l a   r e g l a   s e   p e r s i s t e   d e s p u é s   e n   A G E N T S . m d .  
+ 
