@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import {
-  AUTH_REFRESH_COOKIE_NAME,
+  AUTH_ACCESS_COOKIE_NAME,
   getCookieValue,
 } from "../../../../lib/auth-cookies";
 import {
@@ -15,12 +15,12 @@ export const revalidate = 0;
 
 export async function GET(request: Request) {
   assertCsrfConfigured();
-  const refreshSession = getCookieValue(
+  const accessSession = getCookieValue(
     request.headers.get("cookie"),
-    AUTH_REFRESH_COOKIE_NAME,
+    AUTH_ACCESS_COOKIE_NAME,
   );
 
-  if (!refreshSession) {
+  if (!accessSession) {
     return NextResponse.json(
       { error: { code: "AUTHENTICATION_REQUIRED" } },
       { status: 401, headers: { "Cache-Control": "no-store" } },
@@ -44,6 +44,6 @@ export async function GET(request: Request) {
       Vary: "Cookie",
     },
   });
-  await issueCsrfCookie(response, refreshSession);
+  await issueCsrfCookie(response, accessSession);
   return response;
 }

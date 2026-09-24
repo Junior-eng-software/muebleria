@@ -48,14 +48,14 @@ describe("category administration BFF", () => {
       new Request("http://localhost:3000/api/admin/categories", {
         headers: {
           cookie:
-            "muebleria_access=access; muebleria_refresh=refresh; muebleria_csrf=csrf; unrelated=value",
+            "muebleria_access=access; muebleria_csrf=csrf; unrelated=value",
         },
       }),
     );
 
     expect(backendUrl()).toBe("http://localhost:5223/api/v1/admin/categories");
     expect(new Headers(backendRequest().headers).get("cookie")).toBe(
-      "muebleria_access=access; muebleria_refresh=refresh",
+      "muebleria_access=access",
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toContain("no-store");
@@ -85,10 +85,10 @@ describe("category administration BFF", () => {
     expect(response.status).toBe(401);
   });
 
-  it("allows a valid CSRF write through middleware and then proxies only auth cookies", async () => {
-    const token = await createCsrfToken("refresh-session");
+  it("allows a real browser admin write without the path-restricted refresh cookie", async () => {
+    const token = await createCsrfToken("access");
     const headers = {
-      cookie: `muebleria_access=access; muebleria_refresh=refresh-session; ${CSRF_COOKIE_NAME}=${token}`,
+      cookie: `muebleria_access=access; ${CSRF_COOKIE_NAME}=${token}`,
       [CSRF_HEADER_NAME]: token,
       "content-type": "application/json",
     };
@@ -111,7 +111,7 @@ describe("category administration BFF", () => {
     expect(middlewareResponse.headers.get("x-middleware-next")).toBe("1");
     expect(response.status).toBe(201);
     expect(new Headers(backendRequest().headers).get("cookie")).toBe(
-      "muebleria_access=access; muebleria_refresh=refresh-session",
+      "muebleria_access=access",
     );
   });
 

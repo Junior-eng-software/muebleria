@@ -58,7 +58,7 @@ describe("admin middleware", () => {
     const response = await middleware(
       new NextRequest("http://localhost:3000/api/admin/future-resource", {
         method: "POST",
-        headers: { cookie: "muebleria_refresh=test-session" },
+        headers: { cookie: "muebleria_access=test-session" },
       }),
     );
 
@@ -73,7 +73,7 @@ describe("admin middleware", () => {
     const response = await middleware(
       new NextRequest("http://localhost:3000/api/admin", {
         method: "POST",
-        headers: { cookie: "muebleria_refresh=test-session" },
+        headers: { cookie: "muebleria_access=test-session" },
       }),
     );
 
@@ -86,7 +86,7 @@ describe("admin middleware", () => {
       new NextRequest("http://localhost:3000/api/admin/categories", {
         method: "PUT",
         headers: {
-          cookie: `muebleria_refresh=test-session; ${CSRF_COOKIE_NAME}=${token}`,
+          cookie: `muebleria_access=test-session; ${CSRF_COOKIE_NAME}=${token}`,
         },
       }),
     );
@@ -100,7 +100,7 @@ describe("admin middleware", () => {
       new NextRequest("http://localhost:3000/api/admin/categories", {
         method: "DELETE",
         headers: {
-          cookie: "muebleria_refresh=test-session",
+          cookie: "muebleria_access=test-session",
           [CSRF_HEADER_NAME]: token,
         },
       }),
@@ -111,12 +111,14 @@ describe("admin middleware", () => {
 
   it("rejects a tampered signed token", async () => {
     const validToken = await createCsrfToken("test-session");
-    const tamperedToken = `${validToken.slice(0, -1)}${validToken.endsWith("a") ? "b" : "a"}`;
+    const segments = validToken.split(".");
+    segments[2] = `${segments[2][0] === "a" ? "b" : "a"}${segments[2].slice(1)}`;
+    const tamperedToken = segments.join(".");
     const response = await middleware(
       new NextRequest("http://localhost:3000/api/admin/categories", {
         method: "PATCH",
         headers: {
-          cookie: `muebleria_refresh=test-session; ${CSRF_COOKIE_NAME}=${tamperedToken}`,
+          cookie: `muebleria_access=test-session; ${CSRF_COOKIE_NAME}=${tamperedToken}`,
           [CSRF_HEADER_NAME]: tamperedToken,
         },
       }),
@@ -132,7 +134,7 @@ describe("admin middleware", () => {
       new NextRequest("http://localhost:3000/api/admin/categories", {
         method: "POST",
         headers: {
-          cookie: `muebleria_refresh=test-session; ${CSRF_COOKIE_NAME}=${cookieToken}`,
+          cookie: `muebleria_access=test-session; ${CSRF_COOKIE_NAME}=${cookieToken}`,
           [CSRF_HEADER_NAME]: headerToken,
         },
       }),
@@ -141,13 +143,13 @@ describe("admin middleware", () => {
     expect(response.status).toBe(403);
   });
 
-  it("rejects a valid token bound to another refresh session", async () => {
+  it("rejects a valid token bound to another access session", async () => {
     const token = await createCsrfToken("first-session");
     const response = await middleware(
       new NextRequest("http://localhost:3000/api/admin/categories", {
         method: "POST",
         headers: {
-          cookie: `muebleria_refresh=second-session; ${CSRF_COOKIE_NAME}=${token}`,
+          cookie: `muebleria_access=second-session; ${CSRF_COOKIE_NAME}=${token}`,
           [CSRF_HEADER_NAME]: token,
         },
       }),
@@ -162,7 +164,7 @@ describe("admin middleware", () => {
       new NextRequest("http://localhost:3000/api/admin/categories", {
         method: "POST",
         headers: {
-          cookie: `muebleria_refresh=test-session; ${CSRF_COOKIE_NAME}=${token}`,
+          cookie: `muebleria_access=test-session; ${CSRF_COOKIE_NAME}=${token}`,
           [CSRF_HEADER_NAME]: token,
         },
       }),
@@ -175,7 +177,7 @@ describe("admin middleware", () => {
     const getResponse = await middleware(
       new NextRequest("http://localhost:3000/api/admin/categories", {
         method: "GET",
-        headers: { cookie: "muebleria_refresh=test-session" },
+        headers: { cookie: "muebleria_access=test-session" },
       }),
     );
     const loginResponse = await middleware(
@@ -192,7 +194,7 @@ describe("admin middleware", () => {
     const response = await middleware(
       new NextRequest("http://localhost:3000/api/auth/logout", {
         method: "POST",
-        headers: { cookie: "muebleria_refresh=test-session" },
+        headers: { cookie: "muebleria_access=test-session" },
       }),
     );
 
@@ -207,12 +209,29 @@ describe("admin middleware", () => {
       new NextRequest("http://localhost:3000/api/auth/logout", {
         method: "POST",
         headers: {
-          cookie: `muebleria_refresh=test-session; ${CSRF_COOKIE_NAME}=${token}`,
+          cookie: `muebleria_access=test-session; muebleria_refresh=refresh-session; ${CSRF_COOKIE_NAME}=${token}`,
           [CSRF_HEADER_NAME]: token,
         },
       }),
     );
 
     expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("returns 401 without access so the shared client can renew it once", async () => {
+    const token = await createCsrfToken("expired-access");
+    const response = await middleware(
+      new NextRequest("http://localhost:3000/api/admin/categories", {
+        method: "POST",
+        headers: {
+          cookie: `muebleria_refresh=refresh-session; ${CSRF_COOKIE_NAME}=${token}`,
+          [CSRF_HEADER_NAME]: token,
+        },
+      }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

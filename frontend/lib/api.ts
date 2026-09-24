@@ -125,7 +125,7 @@ export async function logout(): Promise<void> {
   const response = await apiRequest(
     "/api/auth/logout",
     { method: "POST" },
-    false,
+    true,
     true,
   );
 

@@ -7,7 +7,7 @@ describe("signed CSRF tokens", () => {
     vi.stubEnv("CSRF_SECRET", "test-csrf-secret-with-at-least-32-bytes-long");
   });
 
-  it("creates an unpredictable signed token bound to one refresh session", async () => {
+  it("creates an unpredictable signed token bound to one access session", async () => {
     const first = await createCsrfToken("first-session");
     const second = await createCsrfToken("first-session");
 
@@ -21,11 +21,7 @@ describe("signed CSRF tokens", () => {
     const token = await createCsrfToken("test-session", issuedAt);
 
     await expect(
-      verifyCsrfToken(
-        token,
-        "test-session",
-        issuedAt + 8 * 24 * 60 * 60 * 1000,
-      ),
+      verifyCsrfToken(token, "test-session", issuedAt + 16 * 60 * 1000),
     ).resolves.toBe(false);
   });
 });
