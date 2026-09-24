@@ -1,4 +1,5 @@
 import { ApiError } from "../api";
+import { CSRF_ERROR_CODE } from "../csrf-constants";
 
 type FieldErrors = Record<string, string>;
 
@@ -63,6 +64,14 @@ export function categoryRequestMessage(error: unknown): string {
     case 401:
       return "Tu sesión expiró. Inicia sesión nuevamente.";
     case 403:
+      if (
+        error.body &&
+        typeof error.body === "object" &&
+        (error.body as { error?: { code?: string } }).error?.code ===
+          CSRF_ERROR_CODE
+      ) {
+        return "La protección de la sesión no es válida. Vuelve a iniciar sesión.";
+      }
       return "No tienes permiso para realizar esta operación.";
     case 404:
       return "La categoría o el atributo ya no existe.";

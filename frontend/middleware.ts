@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { CSRF_ERROR_CODE } from "./lib/csrf-constants";
-import { getAuthenticationCookieHeader } from "./lib/auth-cookies";
+import {
+  AUTH_ACCESS_COOKIE_NAME,
+  getAuthenticationCookieHeader,
+  getCookieValue,
+} from "./lib/auth-cookies";
 import { validateCsrfRequest } from "./lib/server/csrf";
 
 const mutatingMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -20,6 +24,15 @@ function isCsrfProtectedWrite(request: NextRequest): boolean {
 
 export async function middleware(request: NextRequest) {
   if (isCsrfProtectedWrite(request)) {
+    if (
+      !getCookieValue(request.headers.get("cookie"), AUTH_ACCESS_COOKIE_NAME)
+    ) {
+      return NextResponse.json(
+        { error: { code: "AUTHENTICATION_REQUIRED" } },
+        { status: 401, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
     if (!(await validateCsrfRequest(request))) {
       return NextResponse.json(
         { error: { code: CSRF_ERROR_CODE } },

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../api";
 import { CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "../csrf-constants";
+import { categoryRequestMessage } from "./category-errors";
 import {
   createCategory,
   deleteCategory,
@@ -101,6 +102,36 @@ describe("category administration client", () => {
     );
   });
 
+  it("uses the CSRF cookie rotated by refresh on the single write retry", async () => {
+    document.cookie = `${CSRF_COOKIE_NAME}=old-csrf; Path=/`;
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(401))
+      .mockImplementationOnce(async () => {
+        document.cookie = `${CSRF_COOKIE_NAME}=new-csrf; Path=/`;
+        return new Response(null, { status: 200 });
+      })
+      .mockResolvedValueOnce(jsonResponse(201, category));
+
+    await expect(
+      createCategory({ name: "Sofás", slug: "sofas" }),
+    ).resolves.toEqual(category);
+
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      "/api/auth/refresh",
+      expect.objectContaining({ method: "POST" }),
+    );
+    const firstWrite = vi.mocked(fetch).mock.calls[0][1] as RequestInit;
+    const retriedWrite = vi.mocked(fetch).mock.calls[2][1] as RequestInit;
+    expect(new Headers(firstWrite.headers).get(CSRF_HEADER_NAME)).toBe(
+      "old-csrf",
+    );
+    expect(new Headers(retriedWrite.headers).get(CSRF_HEADER_NAME)).toBe(
+      "new-csrf",
+    );
+  });
+
   it("does not refresh or retry a CSRF 403 and preserves a conflict body", async () => {
     document.cookie = `${CSRF_COOKIE_NAME}=csrf-token; Path=/`;
     vi.mocked(fetch).mockResolvedValueOnce(
@@ -114,6 +145,14 @@ describe("category administration client", () => {
       body: { error: { code: "CSRF_VALIDATION_FAILED" } },
     });
     expect(fetch).toHaveBeenCalledTimes(1);
+    expect(
+      categoryRequestMessage(
+        new ApiError(403, undefined, {
+          error: { code: "CSRF_VALIDATION_FAILED" },
+        }),
+      ),
+    ).toContain("protección de la sesión");
+    expect(categoryRequestMessage(new ApiError(403))).toContain("permiso");
 
     vi.mocked(fetch).mockResolvedValueOnce(
       jsonResponse(409, { error: "Category slug already exists." }),

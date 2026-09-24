@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 
 import { CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "../csrf-constants";
-import { AUTH_REFRESH_COOKIE_NAME, getCookieValue } from "../auth-cookies";
+import { AUTH_ACCESS_COOKIE_NAME, getCookieValue } from "../auth-cookies";
 import { getSetCookieHeaders } from "./set-cookie";
 
 const TOKEN_VERSION = "v1";
 const TOKEN_RANDOM_BYTES = 32;
-const REFRESH_SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+const ACCESS_SESSION_MAX_AGE_SECONDS = 15 * 60;
 const MAX_CLOCK_SKEW_SECONDS = 60;
 
 const textEncoder = new TextEncoder();
@@ -118,7 +118,7 @@ export async function verifyCsrfToken(
   if (
     !Number.isSafeInteger(issuedAt) ||
     issuedAt > now + MAX_CLOCK_SKEW_SECONDS ||
-    now - issuedAt > REFRESH_SESSION_MAX_AGE_SECONDS ||
+    now - issuedAt > ACCESS_SESSION_MAX_AGE_SECONDS ||
     nonce?.byteLength !== TOKEN_RANDOM_BYTES ||
     !signature
   ) {
@@ -155,42 +155,42 @@ export async function validateCsrfRequest(request: Request): Promise<boolean> {
   const cookieHeader = request.headers.get("cookie");
   const csrfCookie = getCookieValue(cookieHeader, CSRF_COOKIE_NAME);
   const csrfHeader = request.headers.get(CSRF_HEADER_NAME);
-  const refreshSession = getCookieValue(cookieHeader, AUTH_REFRESH_COOKIE_NAME);
+  const accessSession = getCookieValue(cookieHeader, AUTH_ACCESS_COOKIE_NAME);
 
-  if (!csrfCookie || !csrfHeader || !refreshSession) {
+  if (!csrfCookie || !csrfHeader || !accessSession) {
     return false;
   }
 
   return (
     (await tokensMatch(csrfCookie, csrfHeader)) &&
-    (await verifyCsrfToken(csrfCookie, refreshSession))
+    (await verifyCsrfToken(csrfCookie, accessSession))
   );
 }
 
-function getRefreshSessionFromResponse(response: Response):
+function getAccessSessionFromResponse(response: Response):
   | {
       value: string;
       expires?: Date;
     }
   | undefined {
-  const refreshCookie = getSetCookieHeaders(response.headers).find((cookie) =>
-    cookie.startsWith(`${AUTH_REFRESH_COOKIE_NAME}=`),
+  const accessCookie = getSetCookieHeaders(response.headers).find((cookie) =>
+    cookie.startsWith(`${AUTH_ACCESS_COOKIE_NAME}=`),
   );
 
-  if (!refreshCookie) {
+  if (!accessCookie) {
     return undefined;
   }
 
-  const value = refreshCookie.slice(
-    AUTH_REFRESH_COOKIE_NAME.length + 1,
-    refreshCookie.indexOf(";"),
+  const value = accessCookie.slice(
+    AUTH_ACCESS_COOKIE_NAME.length + 1,
+    accessCookie.indexOf(";"),
   );
 
   if (!value) {
     return undefined;
   }
 
-  const expiresValue = /(?:^|;\s*)Expires=([^;]+)/i.exec(refreshCookie)?.[1];
+  const expiresValue = /(?:^|;\s*)Expires=([^;]+)/i.exec(accessCookie)?.[1];
   const expires = expiresValue ? new Date(expiresValue) : undefined;
 
   return {
@@ -202,7 +202,7 @@ function getRefreshSessionFromResponse(response: Response):
 
 function getCsrfCookieExpiration(expires?: Date): Date {
   return (
-    expires ?? new Date(Date.now() + REFRESH_SESSION_MAX_AGE_SECONDS * 1000)
+    expires ?? new Date(Date.now() + ACCESS_SESSION_MAX_AGE_SECONDS * 1000)
   );
 }
 
@@ -225,13 +225,13 @@ export async function issueCsrfCookie(
 export async function issueCsrfCookieFromSessionResponse(
   response: NextResponse,
 ): Promise<boolean> {
-  const refreshSession = getRefreshSessionFromResponse(response);
+  const accessSession = getAccessSessionFromResponse(response);
 
-  if (!refreshSession) {
+  if (!accessSession) {
     return false;
   }
 
-  await issueCsrfCookie(response, refreshSession.value, refreshSession.expires);
+  await issueCsrfCookie(response, accessSession.value, accessSession.expires);
   return true;
 }
 

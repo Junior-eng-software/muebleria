@@ -118,4 +118,21 @@ describe("API authentication client", () => {
     await expect(logout()).rejects.toMatchObject<ApiError>({ status: 403 });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it("renews missing access once before retrying logout with rotated CSRF", async () => {
+    document.cookie = `${CSRF_COOKIE_NAME}=old-csrf; Path=/`;
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(401))
+      .mockImplementationOnce(async () => {
+        document.cookie = `${CSRF_COOKIE_NAME}=new-csrf; Path=/`;
+        return new Response(null, { status: 200 });
+      })
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    await expect(logout()).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(fetch).mock.calls[1][0]).toBe("/api/auth/refresh");
+    const retry = vi.mocked(fetch).mock.calls[2][1] as RequestInit;
+    expect(new Headers(retry.headers).get(CSRF_HEADER_NAME)).toBe("new-csrf");
+  });
 });
