@@ -63,21 +63,21 @@
 - Auditoría BFF: `next.config.mjs` no define rewrites, redirects ni proxy genérico, no existe `vercel.json` y no hay una ruta conocida que evite los Route Handlers. Render recibe cookies exclusivamente server-to-server; las cookies host-only de Vercel no autentican solicitudes directas del navegador contra Render, CORS de producción no se abrió y el backend no recibió una validación CSRF decorativa.
 - Validación TD-01: `pnpm lint`, 47 pruebas Vitest, `pnpm build` y `dotnet test` correctos; configuración y comportamiento de producción verificados después del merge, sin cambios de BD ni migraciones asociados a TD-01.
 - Pendientes posteriores: dominio personalizado, analítica y demás mejoras posteriores continúan fuera del alcance actual.
-- US-09 — Categorías y atributos: INICIADA. El Paso 11B backend está completado con `Category` como aggregate root, soft delete y filtro global; `AttributeDefinition` permanece value object owned sin soft delete propio y usa una `Key` estable por categoría.
+- US-09 — Categorías y atributos: COMPLETADA. El cierre abarca backend, migración y despliegue, BFF same-origin, CSRF, UI administrativa, validaciones, CRUD de categorías y atributos, soft delete, conflictos y E2E en producción. `Category` es aggregate root con filtro global de soft delete; `AttributeDefinition` permanece value object owned con `Key` estable por categoría.
 - Backend US-09: CRUD administrativo de categorías y gestión de atributos disponibles bajo `/api/v1/admin/categories`, protegidos por rol `Admin`, con FluentValidation y contratos 400/401/403/404/409.
 - Validación US-09: `dotnet restore`, build Release y 19 pruebas Domain/Application/API correctas. La migración se validó en `muebleria_dev`, desde cero contra PostgreSQL efímero y en Neon Production; PK, FK con cascada, unicidad de slug, clave compuesta de atributos, Identity y `RefreshTokens` fueron verificados.
 - Paso 11C: completado. El rollout de esquema de US-09 en Neon Production está aplicado y verificado; no se sembraron categorías ni atributos.
 - Backend US-09 en Render: desplegado y validado. El listado administrativo autenticado responde `200 []` y el acceso anónimo conserva `401`.
 - Paso 11D: completado. El BFF same-origin de categorías y atributos opera bajo `/api/admin/categories`, conserva los contratos backend y queda protegido por el middleware TD-01 Signed Double-Submit para writes.
-### Evaluación Handoff Antigravity/Codex (Sprint 1 - 11E)
-- 11E-A es un prototipo presentacional;
-- 11E-B debe conectar la UI preservando su estructura;
-- la heurística Antigravity -> presentación / Codex -> lógica sigue en evaluación dentro de Mueblería;
-- el resultado del handoff 11E-B determinará si la regla se persiste después en AGENTS.md.
 
+### Evaluación Handoff Antigravity/Codex (Sprint 1 - 11E)
 - Paso 11E-A: prototipo UI administrativo de US-09 completado como base visual aprobada.
 - Paso 11E-B: integración funcional completada localmente. Listado, detalle, creación, edición y soft delete de categorías, además de la gestión de atributos, usan el cliente BFF same-origin y sus helpers centralizados de CSRF/refresh.
 - Validación UI US-09: React Hook Form y Zod reflejan las reglas reales de FluentValidation; se cubren errores 400/401/403/404/409, loading, empty, confirmaciones y estados de envío. TD-01 permanece sin cambios.
-- Handoff Antigravity/Codex 11E: Menor. Se preservaron layout, componentes, responsive y diálogos de 11E-A; solo se corrigió la ruta técnica de detalle de `[slug]` a `[id]` porque el contrato BFF/backend consulta por UUID, manteniendo `slug` como dato de negocio.
-- Paso 11E-C1: durante la validación E2E de producción, un write administrativo devolvió `CSRF_VALIDATION_FAILED`. Causa: el binding CSRF a refresh requería una cookie con `Path=/api/auth` en `/api/admin/**`. El fix local liga CSRF a access HttpOnly con `Path=/`; refresh conserva `Path=/api/auth`.
-- Validación local 11E-C1: `pnpm lint` sin advertencias, 72 pruebas Vitest correctas y `pnpm build` correcto. Después del merge y despliegue automático, se debe reanudar la E2E de 11E-C. US-09 sigue iniciada, no completada.
+- Handoff Antigravity/Codex 11E: Menor. Antigravity produjo la base visual y Codex conectó estado y lógica; se preservaron layout, responsive y diálogos. Solo se corrigió `[slug]` a `[id]` porque el BFF/backend consulta Category por UUID. No hubo rediseño sustancial; el retrabajo bajo sustenta la guía selectiva añadida a `AGENTS.md`.
+- Paso 11E-C1: durante la E2E de producción, un write administrativo devolvió `CSRF_VALIDATION_FAILED`. Causa: binding a `muebleria_refresh`, con `Path=/api/auth`, ausente en `/api/admin/**`. El PR #12 corrigió el binding server-side a `muebleria_access`; paths finales: access `/`, CSRF `/`, refresh `/api/auth`. Tras el redeploy se revalidó el fix con creación de categoría `201 Created`.
+- Validación local 11E-C1: `pnpm lint` sin advertencias, 72 pruebas Vitest correctas y `pnpm build` correcto.
+- Paso 11E-C — E2E manual de producción reportada: crear categoría `201`, editar `200` y persistencia tras F5 correcta; slug duplicado `409` con feedback visual; soft delete `204` y categoría ausente tras F5.
+- Atributos en producción: creación de `Text`, `Number` y `Boolean` con `201 Created`; `Key` inmutable al editar; edición `200`; `Key` duplicada `409` con feedback visual; retiro `204`.
+- Seguridad y sesión en producción: writes por `/api/admin/**`, sin llamadas directas del navegador a Render; logout `204`; `/admin/categories` bloqueado/redirigido y `/api/auth/me` devolvió `401` después de logout.
+- Siguiente bloque: US-10 pendiente; no se declara completada.

@@ -37,6 +37,12 @@
 - No repetir contexto disponible en `AGENTS.md`, `PROGRESS.md` u otros archivos del repositorio; limitar cada prompt al criterio de finalización del paso actual.
 - Activar confirmación previa únicamente ante riesgo alto, categoría nueva o ambigua, fallo previo o cambios potencialmente destructivos.
 
+## Guía Antigravity/Codex
+
+- Para pantallas relevantes o flujos visuales sustanciales, preferir Antigravity en prototipado presentacional, composición, layout, responsive, accesibilidad visual y componentes UI; preferir Codex en estado, lógica, integración API/BFF, auth, CSRF, validaciones, contratos, pruebas y arquitectura.
+- Si se divide el trabajo, tratar la UI aprobada por Antigravity como base visual: Codex debe preservarla y limitar cualquier cambio estructural a un desajuste técnico o contractual comprobado, con el ajuste mínimo y su justificación documentada.
+- Aplicar esta separación de forma selectiva cuando el prototipado visual aporte valor. Para ajustes pequeños, bugs, copy, correcciones directas o cambios funcionales simples, Codex puede trabajar directamente.
+
 ## Git
 
 - Mantener `backend` y `frontend` en un único repositorio cuya rama principal sea `main`.
