@@ -31,9 +31,12 @@ builder.Services.AddCors(options =>
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddScoped<IProductPhotoService, ProductPhotoService>();
 builder.Services.AddScoped<ProductAttributeValidation>();
 builder.Services.AddScoped<IValidator<CreateProductRequest>, CreateProductRequestValidator>();
 builder.Services.AddScoped<IValidator<UpdateProductRequest>, UpdateProductRequestValidator>();
+builder.Services.AddScoped<IValidator<UploadSignatureRequest>, UploadSignatureRequestValidator>();
+builder.Services.AddScoped<IValidator<RegisterProductPhotoRequest>, RegisterProductPhotoRequestValidator>();
 builder.Services.AddScoped<IValidator<CreateCategoryRequest>, CreateCategoryRequestValidator>();
 builder.Services.AddScoped<IValidator<UpdateCategoryRequest>, UpdateCategoryRequestValidator>();
 builder.Services.AddScoped<IValidator<CreateAttributeDefinitionRequest>, CreateAttributeDefinitionRequestValidator>();
@@ -103,6 +106,7 @@ app.UseAuthorization();
 app.MapAuthEndpoints();
 app.MapCategoryEndpoints();
 app.MapProductEndpoints();
+app.MapProductPhotoEndpoints();
 
 app.MapGet(
     "/health",

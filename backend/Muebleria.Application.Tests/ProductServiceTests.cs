@@ -182,6 +182,17 @@ public sealed class ProductServiceTests
         public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(Stored.SingleOrDefault(product => product.Id == id && !product.IsDeleted));
 
+        public Task<Product?> GetWithPhotosAsync(Guid id, CancellationToken cancellationToken) =>
+            GetByIdAsync(id, cancellationToken);
+
+        public Task<ProductPhoto?> FindPhotoByPublicIdAsync(string publicId, CancellationToken cancellationToken) =>
+            Task.FromResult(Stored.SelectMany(product => product.Photos)
+                .SingleOrDefault(photo => photo.PublicId == publicId));
+
+        public Task<TResult> ExecutePhotoMutationAsync<TResult>(
+            Guid productId, Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken) =>
+            operation(cancellationToken);
+
         public Task<bool> SlugExistsAsync(Guid? excludedId, string slug, CancellationToken cancellationToken) =>
             Task.FromResult(Stored.Any(product => product.Id != excludedId && product.Slug == slug));
 

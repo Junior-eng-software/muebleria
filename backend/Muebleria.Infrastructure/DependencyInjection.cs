@@ -7,6 +7,7 @@ using Muebleria.Application.Categories;
 using Muebleria.Application.Products;
 using Muebleria.Infrastructure.Authentication;
 using Muebleria.Infrastructure.Identity;
+using Muebleria.Infrastructure.Images;
 using Muebleria.Infrastructure.Persistence;
 
 namespace Muebleria.Infrastructure;
@@ -53,6 +54,9 @@ public static class DependencyInjection
         services.AddScoped<IAuthenticationService, AuthenticationService>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddOptions<CloudinaryOptions>()
+            .Bind(configuration.GetSection(CloudinaryOptions.SectionName));
+        services.AddScoped<IImageStorage, CloudinaryImageStorage>();
         services.AddSingleton<JwtTokenGenerator>();
 
         return services;

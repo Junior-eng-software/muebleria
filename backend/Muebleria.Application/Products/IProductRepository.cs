@@ -11,6 +11,16 @@ public interface IProductRepository
     /// <summary>Gets an active product by identifier.</summary>
     Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Loads an active aggregate and its active child photos for photo commands.</summary>
+    Task<Product?> GetWithPhotosAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Finds a reserved Cloudinary ID globally, including soft-deleted rows.</summary>
+    Task<ProductPhoto?> FindPhotoByPublicIdAsync(string publicId, CancellationToken cancellationToken);
+
+    /// <summary>Serializes a Product's photo writes using its database row as the lock boundary.</summary>
+    Task<TResult> ExecutePhotoMutationAsync<TResult>(
+        Guid productId, Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken);
+
     /// <summary>Checks global slug uniqueness including deleted rows.</summary>
     Task<bool> SlugExistsAsync(Guid? excludedId, string slug, CancellationToken cancellationToken);
 

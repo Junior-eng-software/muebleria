@@ -53,6 +53,16 @@ dotnet user-secrets set "Jwt:RefreshTokenDays" "7"
 
 La API usa cookies HttpOnly para el access token y refresh token. En Development se permite HTTP local; fuera de ese entorno las cookies se marcan `Secure`. La protección CSRF debe revisarse antes de autorizar orígenes adicionales o un escenario cross-site.
 
+### Fotos de producto (backend)
+
+El Admin solicita `POST /api/v1/admin/products/{productId}/photos/upload-signature` con `contentType`, `sizeBytes` y `fileName` opcional. La respuesta contiene `cloudName`, `apiKey`, `timestamp`, `publicId`, `overwrite=false`, `signature` y `uploadUrl`. El navegador debe enviar esos mismos campos firmados y el archivo directamente al endpoint Cloudinary `image/upload`; la firma estándar vence según la política temporal de Cloudinary (una hora). El backend no recibe el binario.
+
+Tras subir, `POST /api/v1/admin/products/{productId}/photos` recibe `publicId`, `secureUrl`, `version`, `signature`, `partLabel` opcional y `sortOrder`. El backend verifica la firma de respuesta con el SDK oficial y consulta el recurso mediante Cloudinary Admin API. Solo registra un asset de la cuenta, ruta del Product, tipo `image/upload`, versión y URL exactas, formato JPEG/PNG/WebP y tamaño real entre 1 y 10 MiB. `GET` en la misma ruta lista las fotos activas por `sortOrder` e `Id`; `DELETE /{photoId}` las elimina lógicamente. Un `PublicId` se reserva globalmente incluso después del soft delete; reintentar el mismo registro activo e idéntico devuelve `200`, uno nuevo `201`.
+
+Para habilitarlo localmente, guarda `Cloudinary:CloudName`, `Cloudinary:ApiKey` y `Cloudinary:ApiSecret` en User Secrets. Más adelante, configura manualmente `Cloudinary__CloudName`, `Cloudinary__ApiKey` y `Cloudinary__ApiSecret` como variables seguras de Render antes de usar los endpoints. Sin configuración completa responden `503`. La migración `AddProductPhotos` se aplica explícitamente antes de activar esta versión en producción; no hay migraciones automáticas.
+
+Soft delete local no destruye el asset remoto. Un upload que se complete pero cuyo registro falle puede reintentarse idempotentemente; un huérfano excepcional requiere limpieza manual. Purga o reconciliación automática quedan fuera del MVP.
+
 ### Backend con Docker
 
 Desde `backend`, construye la imagen de producción:

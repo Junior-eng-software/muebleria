@@ -28,6 +28,9 @@ public sealed class MuebleriaDbContext(DbContextOptions<MuebleriaDbContext> opti
     /// <summary>Gets the product aggregate roots.</summary>
     public DbSet<Product> Products => Set<Product>();
 
+    /// <summary>Gets child images; Product remains their aggregate root.</summary>
+    public DbSet<ProductPhoto> ProductPhotos => Set<ProductPhoto>();
+
     /// <summary>
     /// Configures model mappings supplied by future persistence features.
     /// </summary>
@@ -101,6 +104,25 @@ public sealed class MuebleriaDbContext(DbContextOptions<MuebleriaDbContext> opti
             entity.HasQueryFilter(product => !product.IsDeleted);
             entity.HasOne<Category>().WithMany().HasForeignKey(product => product.CategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(product => product.Photos).WithOne()
+                .HasForeignKey(photo => photo.ProductId).OnDelete(DeleteBehavior.Restrict);
+            entity.Navigation(product => product.Photos).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<ProductPhoto>(entity =>
+        {
+            entity.ToTable("ProductPhotos");
+            entity.HasKey(photo => photo.Id);
+            entity.Property(photo => photo.Id).ValueGeneratedNever();
+            entity.Property(photo => photo.PublicId).HasMaxLength(300).IsRequired();
+            entity.Property(photo => photo.SecureUrl).HasMaxLength(2048).IsRequired();
+            entity.Property(photo => photo.PartLabel).HasMaxLength(100);
+            entity.Property(photo => photo.SortOrder).IsRequired();
+            entity.Property(photo => photo.IsDeleted).IsRequired();
+            entity.Property(photo => photo.DeletedAt);
+            entity.HasIndex(photo => photo.PublicId).IsUnique();
+            entity.HasIndex(photo => new { photo.ProductId, photo.SortOrder, photo.Id });
+            entity.HasQueryFilter(photo => !photo.IsDeleted);
         });
     }
 }
