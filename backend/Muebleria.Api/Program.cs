@@ -4,8 +4,10 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Muebleria.Api.Authentication;
 using Muebleria.Api.Categories;
+using Muebleria.Api.Products;
 using FluentValidation;
 using Muebleria.Application.Categories;
+using Muebleria.Application.Products;
 using Muebleria.Infrastructure;
 using Muebleria.Infrastructure.Identity;
 using Muebleria.Infrastructure.Persistence;
@@ -28,6 +30,10 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<ICategoryService, CategoryService>();
+builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddScoped<ProductAttributeValidation>();
+builder.Services.AddScoped<IValidator<CreateProductRequest>, CreateProductRequestValidator>();
+builder.Services.AddScoped<IValidator<UpdateProductRequest>, UpdateProductRequestValidator>();
 builder.Services.AddScoped<IValidator<CreateCategoryRequest>, CreateCategoryRequestValidator>();
 builder.Services.AddScoped<IValidator<UpdateCategoryRequest>, UpdateCategoryRequestValidator>();
 builder.Services.AddScoped<IValidator<CreateAttributeDefinitionRequest>, CreateAttributeDefinitionRequestValidator>();
@@ -96,6 +102,7 @@ app.UseAuthorization();
 
 app.MapAuthEndpoints();
 app.MapCategoryEndpoints();
+app.MapProductEndpoints();
 
 app.MapGet(
     "/health",

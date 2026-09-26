@@ -80,4 +80,6 @@
 - Paso 11E-C — E2E manual de producción reportada: crear categoría `201`, editar `200` y persistencia tras F5 correcta; slug duplicado `409` con feedback visual; soft delete `204` y categoría ausente tras F5.
 - Atributos en producción: creación de `Text`, `Number` y `Boolean` con `201 Created`; `Key` inmutable al editar; edición `200`; `Key` duplicada `409` con feedback visual; retiro `204`.
 - Seguridad y sesión en producción: writes por `/api/admin/**`, sin llamadas directas del navegador a Render; logout `204`; `/admin/categories` bloqueado/redirigido y `/api/auth/me` devolvió `401` después de logout.
-- Siguiente bloque: US-10 pendiente; no se declara completada.
+- US-10 — Productos: EN PROGRESO. Paso 12A Product Core backend completado localmente: agregado `Product`, atributos primitivos validados dinámicamente contra `AttributeDefinition` mediante Factory, persistencia `jsonb` con GIN, CRUD Admin, slug global reservado tras soft delete y restricciones de retiro/cambio de tipo de atributos usados por productos activos.
+- Migración `20260926175237_AddProductCore`: generada y validada en PostgreSQL local tanto desde cero como mediante upgrade desde el esquema anterior; no aplicada a Neon Production. `dotnet restore`, build Release, formato y 53 pruebas backend correctos (15 Domain, 29 Application, 9 API).
+- US-10 pendiente después de 12A: fotos/Cloudinary, BFF, UI y E2E; US-11 sigue pendiente. No hubo despliegue.
