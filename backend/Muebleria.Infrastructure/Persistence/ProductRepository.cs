@@ -27,6 +27,10 @@ public sealed class ProductRepository(MuebleriaDbContext dbContext) : IProductRe
             EF.Functions.JsonExists(product.Attributes, key), cancellationToken);
 
     /// <inheritdoc />
+    public Task<bool> ActiveExistsByCategoryAsync(Guid categoryId, CancellationToken cancellationToken) =>
+        dbContext.Products.AnyAsync(product => product.CategoryId == categoryId, cancellationToken);
+
+    /// <inheritdoc />
     public async Task AddAsync(Product product, CancellationToken cancellationToken) =>
         await dbContext.Products.AddAsync(product, cancellationToken);
 

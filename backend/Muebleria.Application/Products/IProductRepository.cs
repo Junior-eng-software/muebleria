@@ -17,6 +17,9 @@ public interface IProductRepository
     /// <summary>Checks whether any active product in a category contains a key.</summary>
     Task<bool> ActiveUsesAttributeKeyAsync(Guid categoryId, string key, CancellationToken cancellationToken);
 
+    /// <summary>Checks whether a category still has any active products.</summary>
+    Task<bool> ActiveExistsByCategoryAsync(Guid categoryId, CancellationToken cancellationToken);
+
     /// <summary>Adds a product aggregate.</summary>
     Task AddAsync(Product product, CancellationToken cancellationToken);
 

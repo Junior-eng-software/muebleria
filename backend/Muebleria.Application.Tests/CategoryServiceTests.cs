@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentValidation;
 using Muebleria.Application.Categories;
 using Muebleria.Application.Products;
@@ -146,6 +147,63 @@ public sealed class CategoryServiceTests
         await service.RemoveAttributeAsync(category.Id, "material", CancellationToken.None);
     }
 
+    /// <summary>Deleting a category with an active product is a conflict and leaves both aggregates unchanged.</summary>
+    [Fact]
+    public async Task Active_product_blocks_category_delete_without_mutation()
+    {
+        var categories = new FakeCategoryRepository();
+        var products = new FakeProductRepository();
+        var service = CreateService(categories, products);
+        var category = await service.CreateAsync(new CreateCategoryRequest("Mesas", null), CancellationToken.None);
+        var product = Product.Create(category.Id, "Mesa", "mesa", "Plain text", EmptyAttributes());
+        products.Stored.Add(product);
+        var savedBefore = categories.SaveCount;
+
+        var conflict = await Assert.ThrowsAsync<CategoryConflictException>(() =>
+            service.DeleteAsync(category.Id, CancellationToken.None));
+
+        Assert.Contains("active products", conflict.Message);
+        Assert.Equal(savedBefore, categories.SaveCount);
+        Assert.False(Assert.Single(categories.Stored).IsDeleted);
+        Assert.Null(Assert.Single(categories.Stored).DeletedAt);
+        Assert.False(product.IsDeleted);
+        Assert.Equal(category.Id, product.CategoryId);
+    }
+
+    /// <summary>Only active products count; an already deleted product cannot prevent category retirement.</summary>
+    [Fact]
+    public async Task Soft_deleted_product_does_not_block_category_delete()
+    {
+        var categories = new FakeCategoryRepository();
+        var products = new FakeProductRepository();
+        var service = CreateService(categories, products);
+        var category = await service.CreateAsync(new CreateCategoryRequest("Mesas", null), CancellationToken.None);
+        var product = Product.Create(category.Id, "Mesa", "mesa", "Plain text", EmptyAttributes());
+        product.SoftDelete(DateTimeOffset.UtcNow);
+        products.Stored.Add(product);
+
+        await service.DeleteAsync(category.Id, CancellationToken.None);
+
+        Assert.True(Assert.Single(categories.Stored).IsDeleted);
+        Assert.True(product.IsDeleted);
+    }
+
+    /// <summary>A category without products keeps its original soft-delete behavior.</summary>
+    [Fact]
+    public async Task Category_without_products_can_be_deleted()
+    {
+        var categories = new FakeCategoryRepository();
+        var service = CreateService(categories);
+        var category = await service.CreateAsync(new CreateCategoryRequest("Mesas", null), CancellationToken.None);
+
+        await service.DeleteAsync(category.Id, CancellationToken.None);
+
+        Assert.True(Assert.Single(categories.Stored).IsDeleted);
+        Assert.Equal(2, categories.SaveCount);
+    }
+
+    private static JsonElement EmptyAttributes() => JsonDocument.Parse("{}").RootElement.Clone();
+
     private static CategoryService CreateService(FakeCategoryRepository repository, FakeProductRepository? products = null)
     {
         return new CategoryService(
@@ -206,6 +264,8 @@ public sealed class CategoryServiceTests
     {
         internal bool HasActiveUse { get; set; }
 
+        internal List<Product> Stored { get; } = [];
+
         public Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Product>>([]);
 
@@ -217,6 +277,9 @@ public sealed class CategoryServiceTests
 
         public Task<bool> ActiveUsesAttributeKeyAsync(Guid categoryId, string key, CancellationToken cancellationToken) =>
             Task.FromResult(HasActiveUse);
+
+        public Task<bool> ActiveExistsByCategoryAsync(Guid categoryId, CancellationToken cancellationToken) =>
+            Task.FromResult(Stored.Any(product => product.CategoryId == categoryId && !product.IsDeleted));
 
         public Task AddAsync(Product product, CancellationToken cancellationToken) => Task.CompletedTask;
 
