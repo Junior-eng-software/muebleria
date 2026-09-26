@@ -58,3 +58,7 @@
 - Instalar dependencias frontend con pnpm y lockfile congelado en CI.
 - Validar el Dockerfile construyendo la imagen sin publicarla en ningún registry.
 - Cuando se implemente CD, suministrar secretos productivos exclusivamente mediante los mecanismos seguros de GitHub; nunca versionarlos en workflows o archivos del repositorio.
+
+## Imágenes de producto
+
+- Las imágenes se suben directamente del navegador a Cloudinary con firma temporal del backend; la API nunca proxifica binarios ni expone Cloudinary API secret.

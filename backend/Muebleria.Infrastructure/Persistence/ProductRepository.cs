@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Muebleria.Application.Products;
 using Muebleria.Domain.Products;
 using Npgsql;
@@ -15,6 +16,36 @@ public sealed class ProductRepository(MuebleriaDbContext dbContext) : IProductRe
     /// <inheritdoc />
     public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Products.SingleOrDefaultAsync(product => product.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<Product?> GetWithPhotosAsync(Guid id, CancellationToken cancellationToken) =>
+        dbContext.Products.Include(product => product.Photos)
+            .SingleOrDefaultAsync(product => product.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ProductPhoto?> FindPhotoByPublicIdAsync(string publicId, CancellationToken cancellationToken) =>
+        dbContext.ProductPhotos.IgnoreQueryFilters().AsNoTracking()
+            .SingleOrDefaultAsync(photo => photo.PublicId == publicId, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<TResult> ExecutePhotoMutationAsync<TResult>(
+        Guid productId, Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await using var command = dbContext.Database.GetDbConnection().CreateCommand();
+        command.Transaction = transaction.GetDbTransaction();
+        command.CommandText = "SELECT 1 FROM \"Products\" WHERE \"Id\" = @id FOR UPDATE";
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "id";
+        parameter.Value = productId;
+        command.Parameters.Add(parameter);
+        await command.ExecuteScalarAsync(cancellationToken);
+        // Discard any aggregate loaded for preflight checks so capacity is read again under the lock.
+        dbContext.ChangeTracker.Clear();
+        var result = await operation(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
 
     /// <inheritdoc />
     public Task<bool> SlugExistsAsync(Guid? excludedId, string slug, CancellationToken cancellationToken) =>

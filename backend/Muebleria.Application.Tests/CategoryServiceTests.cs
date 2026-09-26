@@ -272,6 +272,16 @@ public sealed class CategoryServiceTests
         public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult<Product?>(null);
 
+        public Task<Product?> GetWithPhotosAsync(Guid id, CancellationToken cancellationToken) =>
+            Task.FromResult<Product?>(null);
+
+        public Task<ProductPhoto?> FindPhotoByPublicIdAsync(string publicId, CancellationToken cancellationToken) =>
+            Task.FromResult<ProductPhoto?>(null);
+
+        public Task<TResult> ExecutePhotoMutationAsync<TResult>(
+            Guid productId, Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken) =>
+            operation(cancellationToken);
+
         public Task<bool> SlugExistsAsync(Guid? excludedId, string slug, CancellationToken cancellationToken) =>
             Task.FromResult(false);
 

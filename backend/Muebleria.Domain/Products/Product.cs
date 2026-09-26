@@ -6,6 +6,10 @@ namespace Muebleria.Domain.Products;
 /// <summary>A furniture product whose category defines its variable attributes.</summary>
 public sealed class Product
 {
+    /// <summary>Maximum number of active images belonging to a product.</summary>
+    public const int MaxActivePhotos = 8;
+    private readonly List<ProductPhoto> photos = [];
+
     private Product()
     {
         Name = string.Empty;
@@ -43,6 +47,9 @@ public sealed class Product
     /// <summary>Gets the first logical deletion instant.</summary>
     public DateTimeOffset? DeletedAt { get; private set; }
 
+    /// <summary>Gets photos belonging to this aggregate; deleted photos may remain loaded for audit.</summary>
+    public IReadOnlyCollection<ProductPhoto> Photos => photos.AsReadOnly();
+
     /// <summary>Creates a product after the application validates its category schema.</summary>
     public static Product Create(Guid categoryId, string name, string slug, string description, JsonElement attributes)
     {
@@ -70,6 +77,42 @@ public sealed class Product
 
         IsDeleted = true;
         DeletedAt = deletedAt;
+    }
+
+    /// <summary>Adds a verified image while enforcing the aggregate's active-photo limit.</summary>
+    public ProductPhoto AddPhoto(string secureUrl, string publicId, string? partLabel, int sortOrder)
+    {
+        if (IsDeleted)
+        {
+            throw new InvalidOperationException("A deleted product cannot accept photos.");
+        }
+
+        if (photos.Count(photo => !photo.IsDeleted) >= MaxActivePhotos)
+        {
+            throw new InvalidOperationException("A product cannot have more than eight active photos.");
+        }
+
+        if (photos.Any(photo => photo.PublicId == publicId))
+        {
+            throw new InvalidOperationException("This Cloudinary public ID is already reserved.");
+        }
+
+        var photo = ProductPhoto.Create(Id, secureUrl, publicId, partLabel, sortOrder);
+        photos.Add(photo);
+        return photo;
+    }
+
+    /// <summary>Logically deletes a child image without touching its remote asset.</summary>
+    public bool SoftDeletePhoto(Guid photoId, DateTimeOffset deletedAt)
+    {
+        var photo = photos.SingleOrDefault(item => item.Id == photoId && !item.IsDeleted);
+        if (photo is null)
+        {
+            return false;
+        }
+
+        photo.SoftDelete(deletedAt);
+        return true;
     }
 
     private void SetDetails(Guid categoryId, string name, string slug, string description, JsonElement attributes)
