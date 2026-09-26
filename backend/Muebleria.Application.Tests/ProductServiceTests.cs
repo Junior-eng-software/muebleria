@@ -189,6 +189,9 @@ public sealed class ProductServiceTests
             Task.FromResult(Stored.Any(product => !product.IsDeleted && product.CategoryId == categoryId &&
                 product.Attributes.TryGetProperty(key, out _)));
 
+        public Task<bool> ActiveExistsByCategoryAsync(Guid categoryId, CancellationToken cancellationToken) =>
+            Task.FromResult(Stored.Any(product => !product.IsDeleted && product.CategoryId == categoryId));
+
         public Task AddAsync(Product product, CancellationToken cancellationToken)
         {
             Stored.Add(product);

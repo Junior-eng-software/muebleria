@@ -57,6 +57,7 @@ public sealed class ProductEndpointsTests : IClassFixture<WebApplicationFactory<
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MuebleriaDbContext>();
+        var productRepository = scope.ServiceProvider.GetRequiredService<IProductRepository>();
         var manager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var user = await CreateUserAsync(manager, true);
         var category = Category.Create("Product test", $"product-test-{Guid.NewGuid():N}");
@@ -105,6 +106,8 @@ public sealed class ProductEndpointsTests : IClassFixture<WebApplicationFactory<
             var created = await create.Content.ReadFromJsonAsync<ProductDto>();
             Assert.NotNull(created);
             productId = created.Id;
+            Assert.True(await productRepository.ActiveExistsByCategoryAsync(category.Id, CancellationToken.None));
+            Assert.False(await productRepository.ActiveExistsByCategoryAsync(Guid.NewGuid(), CancellationToken.None));
             Assert.Equal(JsonValueKind.String, created.Attributes.GetProperty("material").ValueKind);
             Assert.Equal(JsonValueKind.Number, created.Attributes.GetProperty("weight").ValueKind);
             Assert.Equal(JsonValueKind.True, created.Attributes.GetProperty("featured").ValueKind);
@@ -118,6 +121,16 @@ public sealed class ProductEndpointsTests : IClassFixture<WebApplicationFactory<
 
             Assert.Equal(HttpStatusCode.Conflict,
                 (await client.PostAsJsonAsync("/api/v1/admin/products", payload)).StatusCode);
+            var blockedCategoryDelete = await client.DeleteAsync($"/api/v1/admin/categories/{category.Id}");
+            Assert.Equal(HttpStatusCode.Conflict, blockedCategoryDelete.StatusCode);
+            using (var error = JsonDocument.Parse(await blockedCategoryDelete.Content.ReadAsStringAsync()))
+            {
+                Assert.Contains("active products", error.RootElement.GetProperty("error").GetString());
+            }
+
+            db.ChangeTracker.Clear();
+            Assert.False((await db.Categories.SingleAsync(item => item.Id == category.Id)).IsDeleted);
+            Assert.False((await db.Products.SingleAsync(item => item.Id == productId)).IsDeleted);
             Assert.Equal(HttpStatusCode.Conflict,
                 (await client.DeleteAsync($"/api/v1/admin/categories/{category.Id}/attributes/material")).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict,
@@ -146,12 +159,15 @@ public sealed class ProductEndpointsTests : IClassFixture<WebApplicationFactory<
 
             Assert.Equal(HttpStatusCode.NoContent,
                 (await client.DeleteAsync($"/api/v1/admin/products/{productId}")).StatusCode);
+            Assert.False(await productRepository.ActiveExistsByCategoryAsync(category.Id, CancellationToken.None));
             Assert.Equal(HttpStatusCode.NotFound,
                 (await client.GetAsync($"/api/v1/admin/products/{productId}")).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict,
                 (await client.PostAsJsonAsync("/api/v1/admin/products", payload)).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent,
                 (await client.DeleteAsync($"/api/v1/admin/categories/{category.Id}/attributes/material")).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent,
+                (await client.DeleteAsync($"/api/v1/admin/categories/{category.Id}")).StatusCode);
 
             db.ChangeTracker.Clear();
             var stored = await db.Products.IgnoreQueryFilters().SingleAsync(product => product.Id == productId);
@@ -159,6 +175,7 @@ public sealed class ProductEndpointsTests : IClassFixture<WebApplicationFactory<
             Assert.NotNull(stored.DeletedAt);
             Assert.Equal(13.5, stored.Attributes.GetProperty("weight").GetDouble());
             Assert.False(await db.Products.AnyAsync(product => product.Id == productId));
+            Assert.True((await db.Categories.IgnoreQueryFilters().SingleAsync(item => item.Id == category.Id)).IsDeleted);
         }
         finally
         {

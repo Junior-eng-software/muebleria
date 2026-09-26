@@ -63,6 +63,11 @@ public sealed class CategoryService(
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
         var category = await GetRequiredCategoryAsync(id, cancellationToken);
+        if (await products.ActiveExistsByCategoryAsync(id, cancellationToken))
+        {
+            throw new CategoryConflictException("Category has active products. Remove or reassign them before deleting it.");
+        }
+
         category.SoftDelete(timeProvider.GetUtcNow());
         await repository.SaveChangesAsync(cancellationToken);
     }
