@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Muebleria.Application.Authentication;
 using Muebleria.Application.Categories;
+using Muebleria.Application.Products;
 using Muebleria.Infrastructure.Authentication;
 using Muebleria.Infrastructure.Identity;
 using Muebleria.Infrastructure.Persistence;
@@ -51,6 +52,7 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(InitialAdminOptions.SectionName));
         services.AddScoped<IAuthenticationService, AuthenticationService>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<IProductRepository, ProductRepository>();
         services.AddSingleton<JwtTokenGenerator>();
 
         return services;

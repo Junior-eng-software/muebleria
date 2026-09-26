@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Muebleria.Domain.Categories;
+using Muebleria.Domain.Products;
 using Muebleria.Infrastructure.Authentication;
 using Muebleria.Infrastructure.Identity;
 
@@ -23,6 +24,9 @@ public sealed class MuebleriaDbContext(DbContextOptions<MuebleriaDbContext> opti
     /// Gets the category aggregate roots.
     /// </summary>
     public DbSet<Category> Categories => Set<Category>();
+
+    /// <summary>Gets the product aggregate roots.</summary>
+    public DbSet<Product> Products => Set<Product>();
 
     /// <summary>
     /// Configures model mappings supplied by future persistence features.
@@ -78,6 +82,25 @@ public sealed class MuebleriaDbContext(DbContextOptions<MuebleriaDbContext> opti
 
             entity.Navigation(category => category.AttributeDefinitions)
                 .UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<Product>(entity =>
+        {
+            entity.ToTable("Products");
+            entity.HasKey(product => product.Id);
+            entity.Property(product => product.Id).ValueGeneratedNever();
+            entity.Property(product => product.Name).HasMaxLength(200).IsRequired();
+            entity.Property(product => product.Slug).HasMaxLength(200).IsRequired();
+            entity.Property(product => product.Description).IsRequired();
+            entity.Property(product => product.Attributes).HasColumnType("jsonb").IsRequired();
+            entity.Property(product => product.IsDeleted).IsRequired();
+            entity.Property(product => product.DeletedAt);
+            entity.HasIndex(product => product.Slug).IsUnique();
+            entity.HasIndex(product => product.CategoryId);
+            entity.HasIndex(product => product.Attributes).HasMethod("gin");
+            entity.HasQueryFilter(product => !product.IsDeleted);
+            entity.HasOne<Category>().WithMany().HasForeignKey(product => product.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

@@ -1,6 +1,8 @@
 using FluentValidation;
 using Muebleria.Application.Categories;
+using Muebleria.Application.Products;
 using Muebleria.Domain.Categories;
+using Muebleria.Domain.Products;
 
 namespace Muebleria.Application.Tests;
 
@@ -113,10 +115,42 @@ public sealed class CategoryServiceTests
         Assert.Empty(repository.Stored);
     }
 
-    private static CategoryService CreateService(FakeCategoryRepository repository)
+    /// <summary>Active product usage blocks removal and type changes but not harmless metadata edits.</summary>
+    [Fact]
+    public async Task Active_product_usage_guards_attribute_schema()
+    {
+        var categories = new FakeCategoryRepository();
+        var products = new FakeProductRepository { HasActiveUse = true };
+        var service = CreateService(categories, products);
+        var category = await service.CreateAsync(new CreateCategoryRequest("Mesas", null), CancellationToken.None);
+        await service.AddAttributeAsync(category.Id,
+            new CreateAttributeDefinitionRequest("material", "Material", "Text", false), CancellationToken.None);
+        var savedBefore = categories.SaveCount;
+
+        await Assert.ThrowsAsync<CategoryConflictException>(() => service.UpdateAttributeAsync(category.Id,
+            "material", new UpdateAttributeDefinitionRequest("Material", "Number", true), CancellationToken.None));
+        await Assert.ThrowsAsync<CategoryConflictException>(() =>
+            service.RemoveAttributeAsync(category.Id, "material", CancellationToken.None));
+        Assert.Equal(savedBefore, categories.SaveCount);
+        Assert.Single(Assert.Single(categories.Stored).AttributeDefinitions);
+
+        var updated = await service.UpdateAttributeAsync(category.Id, "material",
+            new UpdateAttributeDefinitionRequest("Material nuevo", "Text", true), CancellationToken.None);
+        var attribute = Assert.Single(updated.Attributes);
+        Assert.Equal("Material nuevo", attribute.Name);
+        Assert.True(attribute.IsFilterable);
+
+        products.HasActiveUse = false;
+        await service.UpdateAttributeAsync(category.Id, "material",
+            new UpdateAttributeDefinitionRequest("Peso", "Number", false), CancellationToken.None);
+        await service.RemoveAttributeAsync(category.Id, "material", CancellationToken.None);
+    }
+
+    private static CategoryService CreateService(FakeCategoryRepository repository, FakeProductRepository? products = null)
     {
         return new CategoryService(
             repository,
+            products ?? new FakeProductRepository(),
             new CreateCategoryRequestValidator(),
             new UpdateCategoryRequestValidator(),
             new CreateAttributeDefinitionRequestValidator(),
@@ -166,5 +200,26 @@ public sealed class CategoryServiceTests
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => utcNow;
+    }
+
+    private sealed class FakeProductRepository : IProductRepository
+    {
+        internal bool HasActiveUse { get; set; }
+
+        public Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Product>>([]);
+
+        public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+            Task.FromResult<Product?>(null);
+
+        public Task<bool> SlugExistsAsync(Guid? excludedId, string slug, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
+
+        public Task<bool> ActiveUsesAttributeKeyAsync(Guid categoryId, string key, CancellationToken cancellationToken) =>
+            Task.FromResult(HasActiveUse);
+
+        public Task AddAsync(Product product, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

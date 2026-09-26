@@ -1,6 +1,7 @@
 using FluentValidation;
 using FluentValidation.Results;
 using Muebleria.Domain.Categories;
+using Muebleria.Application.Products;
 
 namespace Muebleria.Application.Categories;
 
@@ -9,6 +10,7 @@ namespace Muebleria.Application.Categories;
 /// </summary>
 public sealed class CategoryService(
     ICategoryRepository repository,
+    IProductRepository products,
     IValidator<CreateCategoryRequest> createValidator,
     IValidator<UpdateCategoryRequest> updateValidator,
     IValidator<CreateAttributeDefinitionRequest> createAttributeValidator,
@@ -100,10 +102,23 @@ public sealed class CategoryService(
         EnsureCanonicalKey(key);
         await updateAttributeValidator.ValidateAndThrowAsync(request, cancellationToken);
         var category = await GetRequiredCategoryAsync(id, cancellationToken);
+        var current = category.AttributeDefinitions.SingleOrDefault(attribute => attribute.Key == key);
+        if (current is null)
+        {
+            throw new CategoryResourceNotFoundException($"Attribute '{key}' was not found.");
+        }
+
+        var newDataType = ParseDataType(request.DataType);
+        if (current.DataType != newDataType &&
+            await products.ActiveUsesAttributeKeyAsync(id, key, cancellationToken))
+        {
+            throw new CategoryConflictException($"Attribute '{key}' is used by active products.");
+        }
+
         if (!category.UpdateAttribute(
             key,
             request.Name,
-            ParseDataType(request.DataType),
+            newDataType,
             request.IsFilterable))
         {
             throw new CategoryResourceNotFoundException($"Attribute '{key}' was not found.");
@@ -119,7 +134,16 @@ public sealed class CategoryService(
         EnsureCanonicalKey(key);
         var category = await GetRequiredCategoryAsync(id, cancellationToken);
 
-        // The future active-product usage guard belongs immediately before this aggregate mutation.
+        if (!category.AttributeDefinitions.Any(attribute => attribute.Key == key))
+        {
+            throw new CategoryResourceNotFoundException($"Attribute '{key}' was not found.");
+        }
+
+        if (await products.ActiveUsesAttributeKeyAsync(id, key, cancellationToken))
+        {
+            throw new CategoryConflictException($"Attribute '{key}' is used by active products.");
+        }
+
         if (!category.RemoveAttribute(key))
         {
             throw new CategoryResourceNotFoundException($"Attribute '{key}' was not found.");
