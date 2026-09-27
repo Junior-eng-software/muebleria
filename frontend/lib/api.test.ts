@@ -42,9 +42,9 @@ describe("API authentication client", () => {
     async (status) => {
       vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(status));
 
-      await expect(
-        login("admin@example.test", "wrong"),
-      ).rejects.toMatchObject<ApiError>({ status });
+      await expect(login("admin@example.test", "wrong")).rejects.toMatchObject({
+        status,
+      });
       expect(fetch).toHaveBeenCalledTimes(1);
     },
   );
@@ -82,10 +82,20 @@ describe("API authentication client", () => {
       .mockResolvedValueOnce(jsonResponse(401))
       .mockResolvedValueOnce(jsonResponse(401));
 
-    await expect(getCurrentSession()).rejects.toMatchObject<ApiError>({
+    await expect(getCurrentSession()).rejects.toMatchObject({
       status: 401,
     });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not loop when the retry also returns 401", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(401))
+      .mockResolvedValueOnce(jsonResponse(200))
+      .mockResolvedValueOnce(jsonResponse(401));
+
+    await expect(getCurrentSession()).rejects.toMatchObject({ status: 401 });
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it("logs out without attempting to delete HttpOnly cookies in JavaScript", async () => {
@@ -115,7 +125,7 @@ describe("API authentication client", () => {
       }),
     );
 
-    await expect(logout()).rejects.toMatchObject<ApiError>({ status: 403 });
+    await expect(logout()).rejects.toMatchObject({ status: 403 });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 

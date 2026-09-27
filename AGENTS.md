@@ -61,4 +61,4 @@
 
 ## Imágenes de producto
 
-- Las imágenes se suben directamente del navegador a Cloudinary con firma temporal del backend; la API nunca proxifica binarios ni expone Cloudinary API secret.
+- Las imágenes se suben directamente del navegador a Cloudinary con firma temporal del backend; ni el BFF Next ni la API proxifican binarios; la API nunca expone Cloudinary API secret.

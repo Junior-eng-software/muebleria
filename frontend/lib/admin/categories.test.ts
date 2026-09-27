@@ -138,9 +138,7 @@ describe("category administration client", () => {
       jsonResponse(403, { error: { code: "CSRF_VALIDATION_FAILED" } }),
     );
 
-    await expect(
-      createCategory({ name: "Sofás" }),
-    ).rejects.toMatchObject<ApiError>({
+    await expect(createCategory({ name: "Sofás" })).rejects.toMatchObject({
       status: 403,
       body: { error: { code: "CSRF_VALIDATION_FAILED" } },
     });
@@ -157,9 +155,7 @@ describe("category administration client", () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       jsonResponse(409, { error: "Category slug already exists." }),
     );
-    await expect(
-      createCategory({ name: "Sofás" }),
-    ).rejects.toMatchObject<ApiError>({
+    await expect(createCategory({ name: "Sofás" })).rejects.toMatchObject({
       status: 409,
       body: { error: "Category slug already exists." },
     });
