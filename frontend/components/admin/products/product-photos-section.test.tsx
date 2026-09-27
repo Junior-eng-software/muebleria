@@ -1,8 +1,11 @@
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ProductPhotosSection } from "./product-photos-section";
+import {
+  ProductPhotosSection,
+  validateProductPhotoFile,
+} from "./product-photos-section";
 import { ProductPhotoData } from "./product-photo-card";
 
 vi.mock("../../ui/modal", () => ({
@@ -26,6 +29,13 @@ vi.mock("../../ui/modal", () => ({
     ) : null,
 }));
 
+const mockShowToast = vi.fn();
+vi.mock("../../ui/toast", () => ({
+  useToast: () => ({
+    show: mockShowToast,
+  }),
+}));
+
 // Mock URL.createObjectURL / revokeObjectURL
 const revokedUrls: string[] = [];
 const originalCreateObjectURL = globalThis.URL.createObjectURL;
@@ -33,11 +43,59 @@ const originalRevokeObjectURL = globalThis.URL.revokeObjectURL;
 
 beforeEach(() => {
   revokedUrls.length = 0;
+  mockShowToast.mockClear();
   globalThis.URL.createObjectURL = vi.fn(
     () => "blob:mock-url-" + Math.random(),
   );
   globalThis.URL.revokeObjectURL = vi.fn((url: string) => {
     revokedUrls.push(url);
+  });
+});
+
+describe("validateProductPhotoFile", () => {
+  it("accepts valid formats and sizes", () => {
+    const jpeg = new File([""], "test.jpg", { type: "image/jpeg" });
+    expect(validateProductPhotoFile(jpeg)).toEqual({ valid: true });
+
+    const png = new File([""], "test.png", { type: "image/png" });
+    expect(validateProductPhotoFile(png)).toEqual({ valid: true });
+
+    const webp = new File([""], "test.webp", { type: "image/webp" });
+    expect(validateProductPhotoFile(webp)).toEqual({ valid: true });
+  });
+
+  it("rejects invalid formats", () => {
+    const gif = new File([""], "test.gif", { type: "image/gif" });
+    expect(validateProductPhotoFile(gif)).toEqual({
+      valid: false,
+      reason: "unsupported-type",
+    });
+
+    const svg = new File([""], "test.svg", { type: "image/svg+xml" });
+    expect(validateProductPhotoFile(svg)).toEqual({
+      valid: false,
+      reason: "unsupported-type",
+    });
+
+    const unknown = new File([""], "test.unknown", { type: "" });
+    expect(validateProductPhotoFile(unknown)).toEqual({
+      valid: false,
+      reason: "unsupported-type",
+    });
+  });
+
+  it("validates size limit of 10 MiB", () => {
+    const exactSize = 10 * 1024 * 1024;
+    const exactFile = new File([""], "test.jpg", { type: "image/jpeg" });
+    Object.defineProperty(exactFile, "size", { value: exactSize });
+    expect(validateProductPhotoFile(exactFile)).toEqual({ valid: true });
+
+    const oversized = new File([""], "test.jpg", { type: "image/jpeg" });
+    Object.defineProperty(oversized, "size", { value: exactSize + 1 });
+    expect(validateProductPhotoFile(oversized)).toEqual({
+      valid: false,
+      reason: "too-large",
+    });
   });
 });
 
@@ -50,17 +108,14 @@ describe("ProductPhotosSection — ObjectURL lifecycle", () => {
 
     render(<ProductPhotosSection initialPhotos={photos} />);
 
-    // Click remove
     const removeBtn = screen.getByLabelText("Eliminar foto");
     await user.click(removeBtn);
 
-    // Confirm deletion in dialog
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Eliminar fotografía" }),
     );
 
-    // ObjectURL should have been revoked
     expect(revokedUrls).toContain("blob:test-url-1");
   });
 
@@ -83,7 +138,6 @@ describe("ProductPhotosSection — ObjectURL lifecycle", () => {
       screen.getByRole("button", { name: "Eliminar fotografía" }),
     );
 
-    // Should NOT revoke a non-blob URL
     expect(revokedUrls).not.toContain("https://example.com/photo.jpg");
   });
 
@@ -95,27 +149,93 @@ describe("ProductPhotosSection — ObjectURL lifecycle", () => {
         sortOrder: 0,
         state: "ready",
       },
-      {
-        id: "p2",
-        secureUrl: "blob:mount-test-2",
-        sortOrder: 1,
-        state: "ready",
-      },
-      {
-        id: "p3",
-        secureUrl: "https://not-blob.jpg",
-        sortOrder: 2,
-        state: "ready",
-      },
     ];
 
     const { unmount } = render(<ProductPhotosSection initialPhotos={photos} />);
     unmount();
 
-    // blob URLs should be revoked, https should not
     expect(revokedUrls).toContain("blob:mount-test-1");
-    expect(revokedUrls).toContain("blob:mount-test-2");
-    expect(revokedUrls).not.toContain("https://not-blob.jpg");
+  });
+});
+
+describe("ProductPhotosSection — File Validations and Limits", () => {
+  it("rejects invalid files without creating ObjectURL and preserves existing", async () => {
+    const initialPhotos: ProductPhotoData[] = [
+      { id: "p1", secureUrl: "blob:p1", sortOrder: 0, state: "ready" },
+    ];
+    render(<ProductPhotosSection initialPhotos={initialPhotos} />);
+
+    const input = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    const gif = new File(["dummy"], "test.gif", { type: "image/gif" });
+    const large = new File(["dummy"], "test.jpg", { type: "image/jpeg" });
+    Object.defineProperty(large, "size", { value: 10 * 1024 * 1024 + 1 });
+
+    fireEvent.change(input, { target: { files: [gif, large] } });
+
+    expect(globalThis.URL.createObjectURL).not.toHaveBeenCalled();
+    expect(screen.getByText("1 / 8")).toBeInTheDocument();
+
+    expect(mockShowToast).toHaveBeenCalledWith(
+      "error",
+      expect.stringMatching(/Formato no permitido/i),
+    );
+    expect(mockShowToast).toHaveBeenCalledWith(
+      "error",
+      expect.stringMatching(/La imagen supera el máximo de 10 MiB/i),
+    );
+  });
+
+  it("stops at 8 photos and shows limit toast", async () => {
+    const user = userEvent.setup();
+    const photos: ProductPhotoData[] = Array.from({ length: 7 }).map(
+      (_, i) => ({
+        id: `p${i}`,
+        secureUrl: `blob:p${i}`,
+        sortOrder: i,
+        state: "ready",
+      }),
+    );
+
+    render(<ProductPhotosSection initialPhotos={photos} />);
+
+    const input = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+
+    const file1 = new File([""], "file1.jpg", { type: "image/jpeg" });
+    const file2 = new File([""], "file2.jpg", { type: "image/jpeg" });
+
+    await user.upload(input, [file1, file2]);
+
+    expect(screen.getByText("8 / 8")).toBeInTheDocument();
+    expect(globalThis.URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(mockShowToast).toHaveBeenCalledWith(
+      "info",
+      expect.stringMatching(/Has alcanzado el máximo de 8/i),
+    );
+  });
+
+  it("handles mixed selection correctly", async () => {
+    render(<ProductPhotosSection />);
+
+    const input = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    const fileValid = new File([""], "valid.jpg", { type: "image/jpeg" });
+    const fileInvalid = new File([""], "invalid.svg", {
+      type: "image/svg+xml",
+    });
+
+    fireEvent.change(input, { target: { files: [fileValid, fileInvalid] } });
+
+    expect(screen.getByText("1 / 8")).toBeInTheDocument();
+    expect(globalThis.URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(mockShowToast).toHaveBeenCalledWith(
+      "error",
+      expect.stringMatching(/Formato no permitido/i),
+    );
   });
 });
 

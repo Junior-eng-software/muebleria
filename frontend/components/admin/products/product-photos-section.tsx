@@ -1,9 +1,27 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { ProductPhotoData, ProductPhotoCard } from "./product-photo-card";
 import { Modal } from "../../ui/modal";
+import { useToast } from "../../ui/toast";
 
-interface ProductPhotosSectionProps {
+export interface ProductPhotosSectionProps {
   initialPhotos?: ProductPhotoData[];
+}
+
+export type ValidationResult =
+  { valid: true } | { valid: false; reason: "unsupported-type" | "too-large" };
+
+export function validateProductPhotoFile(file: File): ValidationResult {
+  const allowedMimes = ["image/jpeg", "image/png", "image/webp"];
+  if (!allowedMimes.includes(file.type)) {
+    return { valid: false, reason: "unsupported-type" };
+  }
+
+  const maxSize = 10 * 1024 * 1024; // 10 MiB
+  if (file.size > maxSize) {
+    return { valid: false, reason: "too-large" };
+  }
+
+  return { valid: true };
 }
 
 /** Track which IDs were created by createObjectURL so we only revoke those */
@@ -17,6 +35,7 @@ export function ProductPhotosSection({
   const [photos, setPhotos] = useState<ProductPhotoData[]>(initialPhotos);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const { show } = useToast();
   const MAX_PHOTOS = 8;
 
   // --- ObjectURL cleanup on unmount ---
@@ -36,28 +55,52 @@ export function ProductPhotosSection({
     (files: FileList) => {
       if (files.length === 0) return;
 
-      const newPhotos: ProductPhotoData[] = Array.from(files).map(
-        (file, index) => ({
-          id: `mock-id-${Date.now()}-${index}`,
+      const newPhotos: ProductPhotoData[] = [];
+      let currentCount = photos.length;
+      let limitReachedShown = false;
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+
+        if (currentCount >= MAX_PHOTOS) {
+          if (!limitReachedShown) {
+            show(
+              "info",
+              "Has alcanzado el máximo de 8 fotografías. Elimina una para poder agregar otra.",
+            );
+            limitReachedShown = true;
+          }
+          break; // Stop processing further files, do NOT create ObjectURLs
+        }
+
+        const validation = validateProductPhotoFile(file);
+        if (!validation.valid) {
+          if (validation.reason === "unsupported-type") {
+            show(
+              "error",
+              "Formato no permitido. Usa imágenes JPG, PNG o WebP.",
+            );
+          } else if (validation.reason === "too-large") {
+            show("error", `La imagen supera el máximo de 10 MiB.`);
+          }
+          continue; // Skip invalid file
+        }
+
+        // Valid file: create ObjectURL and add
+        newPhotos.push({
+          id: `mock-id-${Date.now()}-${i}`,
           secureUrl: URL.createObjectURL(file),
-          sortOrder: photos.length + index,
+          sortOrder: currentCount,
           state: "uploading" as const,
-        }),
-      );
+        });
+        currentCount++;
+      }
 
-      const availableSlots = MAX_PHOTOS - photos.length;
-      const photosToAdd = newPhotos.slice(0, availableSlots);
-
-      // Revoke ObjectURLs for photos that won't be added (overflow)
-      newPhotos.slice(availableSlots).forEach((p) => {
-        URL.revokeObjectURL(p.secureUrl);
-      });
-
-      if (photosToAdd.length > 0) {
-        setPhotos((prev) => [...prev, ...photosToAdd]);
+      if (newPhotos.length > 0) {
+        setPhotos((prev) => [...prev, ...newPhotos]);
 
         // Simulate finish upload after 1.5s
-        photosToAdd.forEach((photo) => {
+        newPhotos.forEach((photo) => {
           setTimeout(() => {
             setPhotos((current) =>
               current.map((p) =>
@@ -72,7 +115,7 @@ export function ProductPhotosSection({
         fileInputRef.current.value = "";
       }
     },
-    [photos.length],
+    [photos.length, show],
   );
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -179,7 +222,7 @@ export function ProductPhotosSection({
           type="file"
           ref={fileInputRef}
           className="hidden"
-          accept="image/jpeg, image/png, image/webp"
+          accept="image/jpeg,image/png,image/webp"
           multiple
           disabled={isAtCapacity}
           onChange={handleInputChange}
