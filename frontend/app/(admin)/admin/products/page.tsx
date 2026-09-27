@@ -7,7 +7,7 @@ import {
   ProductTable,
 } from "../../../../components/admin/products/product-table";
 import { ProductDeleteDialog } from "../../../../components/admin/products/product-delete-dialog";
-import { useToast, ToastContainer } from "../../../../components/ui/toast";
+import { useToast } from "../../../../components/ui/toast";
 
 // Mock data
 const mockProducts: ProductOverview[] = [
@@ -39,7 +39,7 @@ export default function ProductsPage() {
   const [deletingProduct, setDeletingProduct] =
     useState<ProductOverview | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const { toasts, show, dismiss } = useToast();
+  const { show } = useToast();
 
   const [isLoading] = useState(false);
   const [error] = useState<string | null>(null);
@@ -91,8 +91,6 @@ export default function ProductsPage() {
         onCancel={() => setDeletingProduct(null)}
         isDeleting={isDeleting}
       />
-
-      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </main>
   );
 }

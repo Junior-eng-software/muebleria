@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, createContext, useContext, ReactNode } from "react";
 
 export type ToastVariant = "success" | "error" | "info";
 
@@ -10,12 +10,20 @@ export interface ToastMessage {
   text: string;
 }
 
-export function useToast() {
+interface ToastContextType {
+  toasts: ToastMessage[];
+  show: (variant: ToastVariant, text: string, durationMs?: number) => string;
+  dismiss: (id: string) => void;
+}
+
+const ToastContext = createContext<ToastContextType | null>(null);
+
+export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const counterRef = useRef(0);
 
   const show = useCallback(
-    (variant: ToastVariant, text: string, durationMs = 4000) => {
+    (variant: ToastVariant, text: string, durationMs = 5000) => {
       const id = `toast-${++counterRef.current}`;
       setToasts((prev) => [...prev, { id, variant, text }]);
       if (durationMs > 0) {
@@ -32,7 +40,20 @@ export function useToast() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  return { toasts, show, dismiss };
+  return (
+    <ToastContext.Provider value={{ toasts, show, dismiss }}>
+      {children}
+      <ToastContainer toasts={toasts} onDismiss={dismiss} />
+    </ToastContext.Provider>
+  );
+}
+
+export function useToast() {
+  const context = useContext(ToastContext);
+  if (!context) {
+    throw new Error("useToast must be used within a ToastProvider");
+  }
+  return context;
 }
 
 const variantStyles: Record<ToastVariant, string> = {

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ProductForm } from "../../../../../components/admin/products/product-form";
 import { CategoryBasicInfo } from "../../../../../components/admin/products/product-general-section";
 import { AttributeDefinition } from "../../../../../components/admin/products/product-attributes-section";
-import { useToast, ToastContainer } from "../../../../../components/ui/toast";
+import { useToast } from "../../../../../components/ui/toast";
 
 // Mock data
 const mockCategories: CategoryBasicInfo[] = [
@@ -29,7 +29,7 @@ const mockAttributesDef: Record<string, AttributeDefinition[]> = {
 export default function NewProductPage() {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { toasts, show, dismiss } = useToast();
+  const { show } = useToast();
 
   const handleSubmit = (formData: FormData) => {
     setIsSubmitting(true);
@@ -65,8 +65,6 @@ export default function NewProductPage() {
           isSubmitting={isSubmitting}
         />
       </div>
-
-      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </main>
   );
 }

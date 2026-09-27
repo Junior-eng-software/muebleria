@@ -27,6 +27,12 @@ vi.mock("../../ui/modal", () => ({
     ) : null,
 }));
 
+import { ToastProvider } from "../../ui/toast";
+
+const renderWithToast = (ui: React.ReactElement) => {
+  return render(<ToastProvider>{ui}</ToastProvider>);
+};
+
 const categories: CategoryBasicInfo[] = [
   { id: "c1", name: "Dormitorio" },
   { id: "c2", name: "Sala" },
@@ -57,7 +63,7 @@ describe("ProductForm — Category change with attributes", () => {
 
   it("shows confirmation dialog when changing category after filling attributes", async () => {
     const user = userEvent.setup();
-    render(
+    renderWithToast(
       <ProductForm
         categories={categories}
         allAttributesDefs={allAttributesDefs}
@@ -84,7 +90,7 @@ describe("ProductForm — Category change with attributes", () => {
 
   it("Cancelar preserves category and attribute values", async () => {
     const user = userEvent.setup();
-    render(
+    renderWithToast(
       <ProductForm
         categories={categories}
         allAttributesDefs={allAttributesDefs}
@@ -117,7 +123,7 @@ describe("ProductForm — Category change with attributes", () => {
 
   it("Cambiar categoría confirms the change and keeps compatible attributes while removing others", async () => {
     const user = userEvent.setup();
-    render(
+    renderWithToast(
       <ProductForm
         categories={categories}
         allAttributesDefs={allAttributesDefs}
@@ -211,7 +217,7 @@ describe("ProductForm — Unsaved changes guard", () => {
 
   it("shows discard dialog when cancelling with dirty form", async () => {
     const user = userEvent.setup();
-    render(
+    renderWithToast(
       <ProductForm
         categories={categories}
         allAttributesDefs={allAttributesDefs}
@@ -232,7 +238,7 @@ describe("ProductForm — Unsaved changes guard", () => {
 
   it("Seguir editando keeps all data", async () => {
     const user = userEvent.setup();
-    render(
+    renderWithToast(
       <ProductForm
         categories={categories}
         allAttributesDefs={allAttributesDefs}
@@ -252,7 +258,7 @@ describe("ProductForm — Unsaved changes guard", () => {
 
   it("Descartar cambios calls onCancel", async () => {
     const user = userEvent.setup();
-    render(
+    renderWithToast(
       <ProductForm
         categories={categories}
         allAttributesDefs={allAttributesDefs}
@@ -269,7 +275,7 @@ describe("ProductForm — Unsaved changes guard", () => {
 
   it("does not show dialog when cancelling a clean form", async () => {
     const user = userEvent.setup();
-    render(
+    renderWithToast(
       <ProductForm
         categories={categories}
         allAttributesDefs={allAttributesDefs}

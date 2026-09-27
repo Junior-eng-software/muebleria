@@ -1,4 +1,4 @@
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +7,7 @@ import {
   validateProductPhotoFile,
 } from "./product-photos-section";
 import { ProductPhotoData } from "./product-photo-card";
+import { ToastProvider } from "../../ui/toast";
 
 vi.mock("../../ui/modal", () => ({
   Modal: ({
@@ -29,13 +30,6 @@ vi.mock("../../ui/modal", () => ({
     ) : null,
 }));
 
-const mockShowToast = vi.fn();
-vi.mock("../../ui/toast", () => ({
-  useToast: () => ({
-    show: mockShowToast,
-  }),
-}));
-
 // Mock URL.createObjectURL / revokeObjectURL
 const revokedUrls: string[] = [];
 const originalCreateObjectURL = globalThis.URL.createObjectURL;
@@ -43,7 +37,6 @@ const originalRevokeObjectURL = globalThis.URL.revokeObjectURL;
 
 beforeEach(() => {
   revokedUrls.length = 0;
-  mockShowToast.mockClear();
   globalThis.URL.createObjectURL = vi.fn(
     () => "blob:mock-url-" + Math.random(),
   );
@@ -51,6 +44,10 @@ beforeEach(() => {
     revokedUrls.push(url);
   });
 });
+
+const renderWithToast = (ui: React.ReactElement) => {
+  return render(<ToastProvider>{ui}</ToastProvider>);
+};
 
 describe("validateProductPhotoFile", () => {
   it("accepts valid formats and sizes", () => {
@@ -106,7 +103,7 @@ describe("ProductPhotosSection — ObjectURL lifecycle", () => {
       { id: "p1", secureUrl: "blob:test-url-1", sortOrder: 0, state: "ready" },
     ];
 
-    render(<ProductPhotosSection initialPhotos={photos} />);
+    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
 
     const removeBtn = screen.getByLabelText("Eliminar foto");
     await user.click(removeBtn);
@@ -130,7 +127,7 @@ describe("ProductPhotosSection — ObjectURL lifecycle", () => {
       },
     ];
 
-    render(<ProductPhotosSection initialPhotos={photos} />);
+    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
 
     const removeBtn = screen.getByLabelText("Eliminar foto");
     await user.click(removeBtn);
@@ -151,7 +148,7 @@ describe("ProductPhotosSection — ObjectURL lifecycle", () => {
       },
     ];
 
-    const { unmount } = render(<ProductPhotosSection initialPhotos={photos} />);
+    const { unmount } = renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
     unmount();
 
     expect(revokedUrls).toContain("blob:mount-test-1");
@@ -160,10 +157,11 @@ describe("ProductPhotosSection — ObjectURL lifecycle", () => {
 
 describe("ProductPhotosSection — File Validations and Limits", () => {
   it("rejects invalid files without creating ObjectURL and preserves existing", async () => {
+    vi.useFakeTimers();
     const initialPhotos: ProductPhotoData[] = [
       { id: "p1", secureUrl: "blob:p1", sortOrder: 0, state: "ready" },
     ];
-    render(<ProductPhotosSection initialPhotos={initialPhotos} />);
+    renderWithToast(<ProductPhotosSection initialPhotos={initialPhotos} />);
 
     const input = document.querySelector(
       'input[type="file"]',
@@ -177,18 +175,19 @@ describe("ProductPhotosSection — File Validations and Limits", () => {
     expect(globalThis.URL.createObjectURL).not.toHaveBeenCalled();
     expect(screen.getByText("1 / 8")).toBeInTheDocument();
 
-    expect(mockShowToast).toHaveBeenCalledWith(
-      "error",
-      expect.stringMatching(/Formato no permitido/i),
-    );
-    expect(mockShowToast).toHaveBeenCalledWith(
-      "error",
-      expect.stringMatching(/La imagen supera el máximo de 10 MiB/i),
-    );
+    expect(screen.getByText(/Formato no permitido/i)).toBeVisible();
+    expect(screen.getByText(/La imagen supera el máximo de 10 MiB/i)).toBeVisible();
+
+    act(() => {
+      vi.advanceTimersByTime(5500);
+    });
+
+    expect(screen.queryByText(/Formato no permitido/i)).not.toBeInTheDocument();
+
+    vi.useRealTimers();
   });
 
-  it("stops at 8 photos and shows limit toast", async () => {
-    const user = userEvent.setup();
+  it("stops at 8 photos and shows limit toast", () => {
     const photos: ProductPhotoData[] = Array.from({ length: 7 }).map(
       (_, i) => ({
         id: `p${i}`,
@@ -198,7 +197,7 @@ describe("ProductPhotosSection — File Validations and Limits", () => {
       }),
     );
 
-    render(<ProductPhotosSection initialPhotos={photos} />);
+    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
 
     const input = document.querySelector(
       'input[type="file"]',
@@ -207,18 +206,16 @@ describe("ProductPhotosSection — File Validations and Limits", () => {
     const file1 = new File([""], "file1.jpg", { type: "image/jpeg" });
     const file2 = new File([""], "file2.jpg", { type: "image/jpeg" });
 
-    await user.upload(input, [file1, file2]);
+    fireEvent.change(input, { target: { files: [file1, file2] } });
 
     expect(screen.getByText("8 / 8")).toBeInTheDocument();
     expect(globalThis.URL.createObjectURL).toHaveBeenCalledTimes(1);
-    expect(mockShowToast).toHaveBeenCalledWith(
-      "info",
-      expect.stringMatching(/Has alcanzado el máximo de 8/i),
-    );
+
+    expect(screen.getByText(/Has alcanzado el máximo de 8/i)).toBeVisible();
   });
 
   it("handles mixed selection correctly", async () => {
-    render(<ProductPhotosSection />);
+    renderWithToast(<ProductPhotosSection />);
 
     const input = document.querySelector(
       'input[type="file"]',
@@ -232,10 +229,8 @@ describe("ProductPhotosSection — File Validations and Limits", () => {
 
     expect(screen.getByText("1 / 8")).toBeInTheDocument();
     expect(globalThis.URL.createObjectURL).toHaveBeenCalledTimes(1);
-    expect(mockShowToast).toHaveBeenCalledWith(
-      "error",
-      expect.stringMatching(/Formato no permitido/i),
-    );
+
+    expect(screen.getByText(/Formato no permitido/i)).toBeVisible();
   });
 });
 
@@ -246,7 +241,7 @@ describe("ProductPhotosSection — uploading state disables controls", () => {
       { id: "p2", secureUrl: "blob:test2", sortOrder: 1, state: "ready" },
     ];
 
-    render(<ProductPhotosSection initialPhotos={photos} />);
+    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
 
     // The first photo's move buttons should be disabled (uploading + isFirst for left)
     const moveButtons = screen.getAllByLabelText(/Mover/);

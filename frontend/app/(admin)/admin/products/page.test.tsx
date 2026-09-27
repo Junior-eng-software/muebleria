@@ -25,13 +25,19 @@ vi.mock("../../../../components/ui/modal", () => ({
     ) : null,
 }));
 
+import { ToastProvider } from "../../../../components/ui/toast";
+
 describe("ProductsPage (Presentational)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("renders the product list with edit links using product id", () => {
-    render(<ProductsPage />);
+    render(
+      <ToastProvider>
+        <ProductsPage />
+      </ToastProvider>
+    );
     expect(
       screen.getAllByText("Silla de comedor de roble").length,
     ).toBeGreaterThan(0);
@@ -44,7 +50,11 @@ describe("ProductsPage (Presentational)", () => {
 
   it("opens delete dialog and shows contextual confirmation", async () => {
     const user = userEvent.setup();
-    render(<ProductsPage />);
+    render(
+      <ToastProvider>
+        <ProductsPage />
+      </ToastProvider>
+    );
 
     const deleteBtns = screen.getAllByRole("button", { name: "Eliminar" });
     await user.click(deleteBtns[0]);
@@ -58,7 +68,11 @@ describe("ProductsPage (Presentational)", () => {
 
   it("shows success toast after deleting a product", async () => {
     const user = userEvent.setup();
-    render(<ProductsPage />);
+    render(
+      <ToastProvider>
+        <ProductsPage />
+      </ToastProvider>
+    );
 
     const deleteBtns = screen.getAllByRole("button", { name: "Eliminar" });
     await user.click(deleteBtns[0]);

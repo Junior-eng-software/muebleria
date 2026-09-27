@@ -12,7 +12,7 @@ import {
 import { ProductPhotosSection } from "./product-photos-section";
 import { ProductPhotoData } from "./product-photo-card";
 import { Modal } from "../../ui/modal";
-import { useToast, ToastContainer } from "../../ui/toast";
+import { useToast } from "../../ui/toast";
 
 export function reconcileAttributes(
   oldDefs: AttributeDefinition[],
@@ -58,7 +58,7 @@ export function ProductForm({
   isSubmitting,
 }: ProductFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
-  const { toasts, show, dismiss } = useToast();
+  const { show } = useToast();
 
   // --- Category state ---
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(
@@ -271,8 +271,6 @@ export function ProductForm({
           </div>
         </div>
       </Modal>
-
-      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </>
   );
 }

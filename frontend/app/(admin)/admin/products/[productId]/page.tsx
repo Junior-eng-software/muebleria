@@ -12,7 +12,7 @@ import {
   ProductAttributeValue,
 } from "../../../../../components/admin/products/product-attributes-section";
 import { ProductPhotoData } from "../../../../../components/admin/products/product-photo-card";
-import { useToast, ToastContainer } from "../../../../../components/ui/toast";
+import { useToast } from "../../../../../components/ui/toast";
 
 // Mock data
 const mockCategories: CategoryBasicInfo[] = [
@@ -69,7 +69,7 @@ export default function EditProductPage({
 }) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { toasts, show, dismiss } = useToast();
+  const { show } = useToast();
 
   const handleSubmit = (formData: FormData) => {
     setIsSubmitting(true);
@@ -115,8 +115,6 @@ export default function EditProductPage({
           isSubmitting={isSubmitting}
         />
       </div>
-
-      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </main>
   );
 }
