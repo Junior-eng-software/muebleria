@@ -47,16 +47,16 @@ export default function NewProductPage() {
   };
 
   return (
-    <main className="p-6 max-w-4xl mx-auto space-y-6">
+    <main className="mx-auto max-w-4xl space-y-6 p-6">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold text-gray-900">Nuevo producto</h1>
-        <p className="text-gray-500 text-sm mt-1">
-          Completa la información general, selecciona una categoría para definir sus atributos y
-          sube sus fotografías.
+        <p className="mt-1 text-sm text-gray-500">
+          Completa la información general, selecciona una categoría para definir
+          sus atributos y sube sus fotografías.
         </p>
       </div>
 
-      <div className="bg-white border rounded-lg p-6 shadow-sm">
+      <div className="rounded-lg border bg-white p-6 shadow-sm">
         <ProductForm
           categories={mockCategories}
           allAttributesDefs={mockAttributesDef}

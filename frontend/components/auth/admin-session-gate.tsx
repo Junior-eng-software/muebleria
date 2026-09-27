@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 
 import { useAuth } from "./session-provider";
 
-export function AdminSessionGate({ children }: Readonly<{ children: ReactNode }>) {
+export function AdminSessionGate({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   const { status } = useAuth();
   const router = useRouter();
 
@@ -16,7 +18,11 @@ export function AdminSessionGate({ children }: Readonly<{ children: ReactNode }>
   }, [router, status]);
 
   if (status === "loading") {
-    return <main aria-live="polite" className="p-6">Comprobando sesión...</main>;
+    return (
+      <main aria-live="polite" className="p-6">
+        Comprobando sesión...
+      </main>
+    );
   }
 
   if (status !== "authenticated") {

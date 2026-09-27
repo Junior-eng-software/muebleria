@@ -11,7 +11,9 @@ function isLocalObjectUrl(url: string): boolean {
   return url.startsWith("blob:");
 }
 
-export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectionProps) {
+export function ProductPhotosSection({
+  initialPhotos = [],
+}: ProductPhotosSectionProps) {
   const [photos, setPhotos] = useState<ProductPhotoData[]>(initialPhotos);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
@@ -34,12 +36,14 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
     (files: FileList) => {
       if (files.length === 0) return;
 
-      const newPhotos: ProductPhotoData[] = Array.from(files).map((file, index) => ({
-        id: `mock-id-${Date.now()}-${index}`,
-        secureUrl: URL.createObjectURL(file),
-        sortOrder: photos.length + index,
-        state: "uploading" as const,
-      }));
+      const newPhotos: ProductPhotoData[] = Array.from(files).map(
+        (file, index) => ({
+          id: `mock-id-${Date.now()}-${index}`,
+          secureUrl: URL.createObjectURL(file),
+          sortOrder: photos.length + index,
+          state: "uploading" as const,
+        }),
+      );
 
       const availableSlots = MAX_PHOTOS - photos.length;
       const photosToAdd = newPhotos.slice(0, availableSlots);
@@ -57,8 +61,8 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
           setTimeout(() => {
             setPhotos((current) =>
               current.map((p) =>
-                p.id === photo.id ? { ...p, state: "success" as const } : p
-              )
+                p.id === photo.id ? { ...p, state: "success" as const } : p,
+              ),
             );
           }, 1500);
         });
@@ -68,7 +72,7 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
         fileInputRef.current.value = "";
       }
     },
-    [photos.length]
+    [photos.length],
   );
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -106,7 +110,10 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
       const index = prev.findIndex((p) => p.id === id);
       if (index <= 0) return prev;
       const updated = [...prev];
-      [updated[index - 1], updated[index]] = [updated[index], updated[index - 1]];
+      [updated[index - 1], updated[index]] = [
+        updated[index],
+        updated[index - 1],
+      ];
       return updated.map((p, i) => ({ ...p, sortOrder: i }));
     });
   };
@@ -116,7 +123,10 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
       const index = prev.findIndex((p) => p.id === id);
       if (index < 0 || index >= prev.length - 1) return prev;
       const updated = [...prev];
-      [updated[index], updated[index + 1]] = [updated[index + 1], updated[index]];
+      [updated[index], updated[index + 1]] = [
+        updated[index + 1],
+        updated[index],
+      ];
       return updated.map((p, i) => ({ ...p, sortOrder: i }));
     });
   };
@@ -125,30 +135,33 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end border-b pb-2 gap-2">
+      <div className="flex flex-col gap-2 border-b pb-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-lg font-medium text-gray-900">Fotografías del producto</h2>
-          <p className="text-sm text-gray-500 mt-1">
-            Formatos permitidos: JPG, PNG y WebP. Máximo 10 MiB por imagen. Hasta 8 fotografías.
+          <h2 className="text-lg font-medium text-gray-900">
+            Fotografías del producto
+          </h2>
+          <p className="mt-1 text-sm text-gray-500">
+            Formatos permitidos: JPG, PNG y WebP. Máximo 10 MiB por imagen.
+            Hasta 8 fotografías.
           </p>
         </div>
-        <div className="text-sm font-medium text-gray-600 bg-gray-100 px-2 py-1 rounded self-start sm:self-auto">
+        <div className="self-start rounded bg-gray-100 px-2 py-1 text-sm font-medium text-gray-600 sm:self-auto">
           {photos.length} / {MAX_PHOTOS}
         </div>
       </div>
 
       {/* Drag & Drop Zone */}
       <div
-        className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
+        className={`rounded-lg border-2 border-dashed p-8 text-center transition-colors ${
           isAtCapacity
-            ? "bg-gray-50 border-gray-200 opacity-60"
-            : "hover:bg-gray-50 hover:border-black cursor-pointer"
+            ? "border-gray-200 bg-gray-50 opacity-60"
+            : "cursor-pointer hover:border-black hover:bg-gray-50"
         }`}
         onDragOver={isAtCapacity ? undefined : handleDragOver}
         onDrop={isAtCapacity ? undefined : handleDrop}
         onClick={() => !isAtCapacity && fileInputRef.current?.click()}
       >
-        <div className="mx-auto w-12 h-12 text-gray-400 mb-3">
+        <div className="mx-auto mb-3 h-12 w-12 text-gray-400">
           <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path
               strokeLinecap="round"
@@ -158,10 +171,10 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
             />
           </svg>
         </div>
-        <p className="text-gray-900 font-medium">
+        <p className="font-medium text-gray-900">
           Arrastra imágenes aquí o haz clic para seleccionar
         </p>
-        <p className="text-sm text-gray-500 mt-1">Solo JPG, PNG o WebP</p>
+        <p className="mt-1 text-sm text-gray-500">Solo JPG, PNG o WebP</p>
         <input
           type="file"
           ref={fileInputRef}
@@ -175,7 +188,7 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
 
       {/* Grid of photos */}
       {photos.length > 0 ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mt-6">
+        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
           {photos.map((photo, index) => (
             <ProductPhotoCard
               key={photo.id}
@@ -189,7 +202,7 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
           ))}
         </div>
       ) : (
-        <div className="text-center py-8 text-gray-500 text-sm">
+        <div className="py-8 text-center text-sm text-gray-500">
           Aún no se han añadido fotografías.
         </div>
       )}
@@ -202,19 +215,22 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
         description="¿Estás seguro de que deseas eliminar esta fotografía del producto?"
       >
         <div className="space-y-4 text-sm text-gray-700">
-          <p>La fotografía será retirada de la vista. Esta acción no se puede deshacer.</p>
-          <div className="flex justify-end gap-3 pt-4 border-t">
+          <p>
+            La fotografía será retirada de la vista. Esta acción no se puede
+            deshacer.
+          </p>
+          <div className="flex justify-end gap-3 border-t pt-4">
             <button
               type="button"
               onClick={() => setDeleteTarget(null)}
-              className="px-4 py-2 border rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-black"
+              className="rounded border px-4 py-2 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-black"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={confirmRemovePhoto}
-              className="px-4 py-2 bg-red-600 text-white rounded font-medium hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2"
+              className="rounded bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2"
             >
               Eliminar fotografía
             </button>

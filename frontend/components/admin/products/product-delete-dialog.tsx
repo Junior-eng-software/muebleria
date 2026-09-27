@@ -8,7 +8,13 @@ interface ProductDeleteDialogProps {
   isDeleting?: boolean;
 }
 
-export function ProductDeleteDialog({ isOpen, productName, onConfirm, onCancel, isDeleting }: ProductDeleteDialogProps) {
+export function ProductDeleteDialog({
+  isOpen,
+  productName,
+  onConfirm,
+  onCancel,
+  isDeleting,
+}: ProductDeleteDialogProps) {
   return (
     <Modal
       isOpen={isOpen}
@@ -18,26 +24,26 @@ export function ProductDeleteDialog({ isOpen, productName, onConfirm, onCancel, 
     >
       <div className="space-y-4 text-sm text-gray-700">
         <p>
-          Esta acción ocultará el producto del catálogo y no estará disponible para su venta.
-          No se eliminarán los datos físicamente.
+          Esta acción ocultará el producto del catálogo y no estará disponible
+          para su venta. No se eliminarán los datos físicamente.
         </p>
-        
-        {/* Espacio para error visual */}
-        <p className="text-red-500 text-sm min-h-[1.25rem]"></p>
 
-        <div className="flex justify-end gap-3 pt-4 border-t mt-6">
-          <button 
-            type="button" 
+        {/* Espacio para error visual */}
+        <p className="min-h-[1.25rem] text-sm text-red-500"></p>
+
+        <div className="mt-6 flex justify-end gap-3 border-t pt-4">
+          <button
+            type="button"
             onClick={onCancel}
-            className="px-4 py-2 border rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-black"
+            className="rounded border px-4 py-2 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-black"
             disabled={isDeleting}
           >
             Cancelar
           </button>
-          <button 
-            type="button" 
+          <button
+            type="button"
             onClick={onConfirm}
-            className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2"
+            className="rounded bg-red-600 px-4 py-2 text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2 disabled:opacity-50"
             disabled={isDeleting}
           >
             {isDeleting ? "Eliminando..." : "Sí, eliminar producto"}

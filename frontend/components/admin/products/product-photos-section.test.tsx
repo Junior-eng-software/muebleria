@@ -33,7 +33,9 @@ const originalRevokeObjectURL = globalThis.URL.revokeObjectURL;
 
 beforeEach(() => {
   revokedUrls.length = 0;
-  globalThis.URL.createObjectURL = vi.fn(() => "blob:mock-url-" + Math.random());
+  globalThis.URL.createObjectURL = vi.fn(
+    () => "blob:mock-url-" + Math.random(),
+  );
   globalThis.URL.revokeObjectURL = vi.fn((url: string) => {
     revokedUrls.push(url);
   });
@@ -54,7 +56,9 @@ describe("ProductPhotosSection — ObjectURL lifecycle", () => {
 
     // Confirm deletion in dialog
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Eliminar fotografía" }));
+    await user.click(
+      screen.getByRole("button", { name: "Eliminar fotografía" }),
+    );
 
     // ObjectURL should have been revoked
     expect(revokedUrls).toContain("blob:test-url-1");
@@ -63,14 +67,21 @@ describe("ProductPhotosSection — ObjectURL lifecycle", () => {
   it("does not revoke non-blob URLs when removing", async () => {
     const user = userEvent.setup();
     const photos: ProductPhotoData[] = [
-      { id: "p1", secureUrl: "https://example.com/photo.jpg", sortOrder: 0, state: "ready" },
+      {
+        id: "p1",
+        secureUrl: "https://example.com/photo.jpg",
+        sortOrder: 0,
+        state: "ready",
+      },
     ];
 
     render(<ProductPhotosSection initialPhotos={photos} />);
 
     const removeBtn = screen.getByLabelText("Eliminar foto");
     await user.click(removeBtn);
-    await user.click(screen.getByRole("button", { name: "Eliminar fotografía" }));
+    await user.click(
+      screen.getByRole("button", { name: "Eliminar fotografía" }),
+    );
 
     // Should NOT revoke a non-blob URL
     expect(revokedUrls).not.toContain("https://example.com/photo.jpg");
@@ -78,9 +89,24 @@ describe("ProductPhotosSection — ObjectURL lifecycle", () => {
 
   it("revokes remaining local ObjectURLs on unmount", () => {
     const photos: ProductPhotoData[] = [
-      { id: "p1", secureUrl: "blob:mount-test-1", sortOrder: 0, state: "ready" },
-      { id: "p2", secureUrl: "blob:mount-test-2", sortOrder: 1, state: "ready" },
-      { id: "p3", secureUrl: "https://not-blob.jpg", sortOrder: 2, state: "ready" },
+      {
+        id: "p1",
+        secureUrl: "blob:mount-test-1",
+        sortOrder: 0,
+        state: "ready",
+      },
+      {
+        id: "p2",
+        secureUrl: "blob:mount-test-2",
+        sortOrder: 1,
+        state: "ready",
+      },
+      {
+        id: "p3",
+        secureUrl: "https://not-blob.jpg",
+        sortOrder: 2,
+        state: "ready",
+      },
     ];
 
     const { unmount } = render(<ProductPhotosSection initialPhotos={photos} />);

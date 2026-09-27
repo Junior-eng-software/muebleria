@@ -14,7 +14,10 @@ interface ProductGeneralSectionProps {
   initialData?: ProductGeneralData;
   categories: CategoryBasicInfo[];
   selectedCategoryId: string;
-  onCategoryChange?: (newCategoryId: string, selectEl: HTMLSelectElement) => void;
+  onCategoryChange?: (
+    newCategoryId: string,
+    selectEl: HTMLSelectElement,
+  ) => void;
 }
 
 export function ProductGeneralSection({
@@ -27,7 +30,10 @@ export function ProductGeneralSection({
     <section className="space-y-6">
       <div className="space-y-4">
         <div>
-          <label htmlFor="name" className="block text-sm font-medium text-gray-900 mb-1">
+          <label
+            htmlFor="name"
+            className="mb-1 block text-sm font-medium text-gray-900"
+          >
             Nombre del producto
           </label>
           <input
@@ -35,14 +41,20 @@ export function ProductGeneralSection({
             name="name"
             type="text"
             defaultValue={initialData?.name}
-            className="w-full border rounded-md p-2 focus:ring-2 focus:ring-black outline-none"
+            className="w-full rounded-md border p-2 outline-none focus:ring-2 focus:ring-black"
             aria-describedby="name-error"
           />
-          <p id="name-error" className="text-red-500 text-sm min-h-[1.25rem] mt-1"></p>
+          <p
+            id="name-error"
+            className="mt-1 min-h-[1.25rem] text-sm text-red-500"
+          ></p>
         </div>
 
         <div>
-          <label htmlFor="slug" className="block text-sm font-medium text-gray-900 mb-1">
+          <label
+            htmlFor="slug"
+            className="mb-1 block text-sm font-medium text-gray-900"
+          >
             Slug
           </label>
           <input
@@ -50,17 +62,23 @@ export function ProductGeneralSection({
             name="slug"
             type="text"
             defaultValue={initialData?.slug}
-            className="w-full border rounded-md p-2 focus:ring-2 focus:ring-black outline-none font-mono text-sm"
+            className="w-full rounded-md border p-2 font-mono text-sm outline-none focus:ring-2 focus:ring-black"
             aria-describedby="slug-help slug-error"
           />
-          <p id="slug-help" className="text-gray-500 text-sm mt-1">
+          <p id="slug-help" className="mt-1 text-sm text-gray-500">
             Identificador único para la URL (ej. silla-madera-roble).
           </p>
-          <p id="slug-error" className="text-red-500 text-sm min-h-[1.25rem]"></p>
+          <p
+            id="slug-error"
+            className="min-h-[1.25rem] text-sm text-red-500"
+          ></p>
         </div>
 
         <div>
-          <label htmlFor="description" className="block text-sm font-medium text-gray-900 mb-1">
+          <label
+            htmlFor="description"
+            className="mb-1 block text-sm font-medium text-gray-900"
+          >
             Descripción
           </label>
           <textarea
@@ -68,14 +86,20 @@ export function ProductGeneralSection({
             name="description"
             defaultValue={initialData?.description}
             rows={4}
-            className="w-full border rounded-md p-2 focus:ring-2 focus:ring-black outline-none resize-y"
+            className="w-full resize-y rounded-md border p-2 outline-none focus:ring-2 focus:ring-black"
             aria-describedby="description-error"
           />
-          <p id="description-error" className="text-red-500 text-sm min-h-[1.25rem] mt-1"></p>
+          <p
+            id="description-error"
+            className="mt-1 min-h-[1.25rem] text-sm text-red-500"
+          ></p>
         </div>
 
         <div>
-          <label htmlFor="categoryId" className="block text-sm font-medium text-gray-900 mb-1">
+          <label
+            htmlFor="categoryId"
+            className="mb-1 block text-sm font-medium text-gray-900"
+          >
             Categoría
           </label>
           <select
@@ -83,7 +107,7 @@ export function ProductGeneralSection({
             name="categoryId"
             value={selectedCategoryId}
             onChange={(e) => onCategoryChange?.(e.target.value, e.target)}
-            className="w-full border rounded-md p-2 focus:ring-2 focus:ring-black outline-none bg-white"
+            className="w-full rounded-md border bg-white p-2 outline-none focus:ring-2 focus:ring-black"
             aria-describedby="category-error"
           >
             <option value="" disabled>
@@ -95,7 +119,10 @@ export function ProductGeneralSection({
               </option>
             ))}
           </select>
-          <p id="category-error" className="text-red-500 text-sm min-h-[1.25rem] mt-1"></p>
+          <p
+            id="category-error"
+            className="mt-1 min-h-[1.25rem] text-sm text-red-500"
+          ></p>
         </div>
       </div>
     </section>

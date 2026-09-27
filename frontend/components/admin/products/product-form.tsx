@@ -1,9 +1,40 @@
 import { FormEvent, useCallback, useRef, useState } from "react";
-import { ProductGeneralSection, ProductGeneralData, CategoryBasicInfo } from "./product-general-section";
-import { ProductAttributesSection, AttributeDefinition, ProductAttributeValue } from "./product-attributes-section";
+import {
+  ProductGeneralSection,
+  ProductGeneralData,
+  CategoryBasicInfo,
+} from "./product-general-section";
+import {
+  ProductAttributesSection,
+  AttributeDefinition,
+  ProductAttributeValue,
+} from "./product-attributes-section";
 import { ProductPhotosSection } from "./product-photos-section";
 import { ProductPhotoData } from "./product-photo-card";
 import { Modal } from "../../ui/modal";
+import { useToast, ToastContainer } from "../../ui/toast";
+
+export function reconcileAttributes(
+  oldDefs: AttributeDefinition[],
+  newDefs: AttributeDefinition[],
+  currentValues: Record<string, string>,
+): Record<string, string> {
+  const reconciled: Record<string, string> = {};
+
+  const newDefsMap = new Map(newDefs.map((d) => [d.key, d]));
+
+  for (const oldDef of oldDefs) {
+    const val = currentValues[oldDef.key];
+    if (val !== undefined && val !== "") {
+      const newDef = newDefsMap.get(oldDef.key);
+      if (newDef && newDef.dataType === oldDef.dataType) {
+        reconciled[oldDef.key] = val;
+      }
+    }
+  }
+
+  return reconciled;
+}
 
 interface ProductFormProps {
   initialData?: {
@@ -27,12 +58,15 @@ export function ProductForm({
   isSubmitting,
 }: ProductFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
+  const { toasts, show, dismiss } = useToast();
 
   // --- Category state ---
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(
-    initialData?.general?.categoryId || ""
+    initialData?.general?.categoryId || "",
   );
-  const [attributeValues, setAttributeValues] = useState<Record<string, string>>(() => {
+  const [attributeValues, setAttributeValues] = useState<
+    Record<string, string>
+  >(() => {
     const vals: Record<string, string> = {};
     initialData?.attributes?.forEach((a) => {
       vals[a.key] = a.value;
@@ -41,17 +75,25 @@ export function ProductForm({
   });
 
   // --- Category change confirmation ---
-  const [pendingCategoryId, setPendingCategoryId] = useState<string | null>(null);
+  const [pendingCategoryId, setPendingCategoryId] = useState<string | null>(
+    null,
+  );
   const categorySelectRef = useRef<HTMLSelectElement | null>(null);
 
   const hasAttributeInput = useCallback(() => {
-    return Object.values(attributeValues).some((v) => v !== "" && v !== "false");
+    return Object.values(attributeValues).some(
+      (v) => v !== "" && v !== "false",
+    );
   }, [attributeValues]);
 
   const handleCategoryChangeRequest = useCallback(
     (newCategoryId: string, selectEl: HTMLSelectElement) => {
       categorySelectRef.current = selectEl;
-      if (selectedCategoryId && selectedCategoryId !== newCategoryId && hasAttributeInput()) {
+      if (
+        selectedCategoryId &&
+        selectedCategoryId !== newCategoryId &&
+        hasAttributeInput()
+      ) {
         // Block the change, show confirmation dialog
         setPendingCategoryId(newCategoryId);
         // Revert the <select> visually to the current category
@@ -62,18 +104,25 @@ export function ProductForm({
         setIsDirty(true);
       }
     },
-    [selectedCategoryId, hasAttributeInput]
+    [selectedCategoryId, hasAttributeInput],
   );
 
   const confirmCategoryChange = () => {
     if (pendingCategoryId) {
+      const oldDefs = allAttributesDefs[selectedCategoryId] || [];
+      const newDefs = allAttributesDefs[pendingCategoryId] || [];
+      const newValues = reconcileAttributes(oldDefs, newDefs, attributeValues);
+
       setSelectedCategoryId(pendingCategoryId);
-      setAttributeValues({});
+      setAttributeValues(newValues);
+
       if (categorySelectRef.current) {
         categorySelectRef.current.value = pendingCategoryId;
       }
       setPendingCategoryId(null);
       setIsDirty(true);
+
+      show("info", "Categoría actualizada. Revisa los atributos del producto.");
     }
   };
 
@@ -147,18 +196,18 @@ export function ProductForm({
 
         <ProductPhotosSection initialPhotos={initialData?.photos} />
 
-        <div className="flex justify-end gap-3 pt-6 border-t mt-8">
+        <div className="mt-8 flex justify-end gap-3 border-t pt-6">
           <button
             type="button"
             onClick={handleCancelClick}
-            className="px-4 py-2 border rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-black"
+            className="rounded border px-4 py-2 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-black"
           >
             Cancelar
           </button>
           <button
             type="submit"
             disabled={isSubmitting}
-            className="px-6 py-2 bg-black text-white rounded font-medium hover:bg-gray-800 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-black focus:ring-offset-2"
+            className="rounded bg-black px-6 py-2 font-medium text-white hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-black focus:ring-offset-2 disabled:opacity-50"
           >
             {isSubmitting ? "Guardando..." : "Guardar producto"}
           </button>
@@ -173,19 +222,22 @@ export function ProductForm({
         description="Al cambiar de categoría, los atributos actuales pueden dejar de ser compatibles. Revisa esta acción antes de continuar."
       >
         <div className="space-y-4 text-sm text-gray-700">
-          <p>Los valores de atributos actuales pueden requerir ser reemplazados por los de la nueva categoría.</p>
-          <div className="flex justify-end gap-3 pt-4 border-t">
+          <p>
+            Los valores de atributos actuales pueden requerir ser reemplazados
+            por los de la nueva categoría.
+          </p>
+          <div className="flex justify-end gap-3 border-t pt-4">
             <button
               type="button"
               onClick={cancelCategoryChange}
-              className="px-4 py-2 border rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-black"
+              className="rounded border px-4 py-2 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-black"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={confirmCategoryChange}
-              className="px-4 py-2 bg-black text-white rounded font-medium hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-black focus:ring-offset-2"
+              className="rounded bg-black px-4 py-2 font-medium text-white hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-black focus:ring-offset-2"
             >
               Cambiar categoría
             </button>
@@ -201,24 +253,26 @@ export function ProductForm({
         description="Tienes cambios sin guardar. Si sales ahora, se perderán los cambios realizados en este formulario."
       >
         <div className="space-y-4 text-sm text-gray-700">
-          <div className="flex justify-end gap-3 pt-4 border-t">
+          <div className="flex justify-end gap-3 border-t pt-4">
             <button
               type="button"
               onClick={cancelDiscard}
-              className="px-4 py-2 border rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-black"
+              className="rounded border px-4 py-2 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-black"
             >
               Seguir editando
             </button>
             <button
               type="button"
               onClick={confirmDiscard}
-              className="px-4 py-2 bg-red-600 text-white rounded font-medium hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2"
+              className="rounded bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2"
             >
               Descartar cambios
             </button>
           </div>
         </div>
       </Modal>
+
+      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </>
   );
 }

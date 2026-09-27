@@ -23,9 +23,12 @@ export function ProductAttributesSection({
   if (!attributesDef || attributesDef.length === 0) {
     return (
       <section className="space-y-4">
-        <h2 className="text-lg font-medium text-gray-900 border-b pb-2">Atributos del producto</h2>
-        <div className="bg-gray-50 border border-gray-200 rounded-md p-6 text-center text-gray-500 text-sm">
-          No hay atributos dinámicos definidos para esta categoría o no se ha seleccionado ninguna categoría.
+        <h2 className="border-b pb-2 text-lg font-medium text-gray-900">
+          Atributos del producto
+        </h2>
+        <div className="rounded-md border border-gray-200 bg-gray-50 p-6 text-center text-sm text-gray-500">
+          No hay atributos dinámicos definidos para esta categoría o no se ha
+          seleccionado ninguna categoría.
         </div>
       </section>
     );
@@ -33,17 +36,21 @@ export function ProductAttributesSection({
 
   return (
     <section className="space-y-4">
-      <h2 className="text-lg font-medium text-gray-900 border-b pb-2">Atributos del producto</h2>
+      <h2 className="border-b pb-2 text-lg font-medium text-gray-900">
+        Atributos del producto
+      </h2>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+      <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
         {attributesDef.map((attr) => (
           <div key={attr.key}>
             <label
               htmlFor={`attr-${attr.key}`}
-              className="block text-sm font-medium text-gray-900 mb-1"
+              className="mb-1 block text-sm font-medium text-gray-900"
             >
               {attr.name}{" "}
-              <span className="text-gray-400 font-normal text-xs ml-1">({attr.dataType})</span>
+              <span className="ml-1 text-xs font-normal text-gray-400">
+                ({attr.dataType})
+              </span>
             </label>
 
             {attr.dataType === "Text" && (
@@ -53,7 +60,7 @@ export function ProductAttributesSection({
                 type="text"
                 value={attributeValues[attr.key] ?? ""}
                 onChange={(e) => onAttributeChange(attr.key, e.target.value)}
-                className="w-full border rounded-md p-2 focus:ring-2 focus:ring-black outline-none"
+                className="w-full rounded-md border p-2 outline-none focus:ring-2 focus:ring-black"
                 aria-describedby={`attr-${attr.key}-error`}
               />
             )}
@@ -66,20 +73,25 @@ export function ProductAttributesSection({
                 step="any"
                 value={attributeValues[attr.key] ?? ""}
                 onChange={(e) => onAttributeChange(attr.key, e.target.value)}
-                className="w-full border rounded-md p-2 focus:ring-2 focus:ring-black outline-none"
+                className="w-full rounded-md border p-2 outline-none focus:ring-2 focus:ring-black"
                 aria-describedby={`attr-${attr.key}-error`}
               />
             )}
 
             {attr.dataType === "Boolean" && (
-              <div className="flex items-center h-10">
+              <div className="flex h-10 items-center">
                 <input
                   id={`attr-${attr.key}`}
                   name={`attr_${attr.key}`}
                   type="checkbox"
                   value="true"
                   checked={attributeValues[attr.key] === "true"}
-                  onChange={(e) => onAttributeChange(attr.key, e.target.checked ? "true" : "false")}
+                  onChange={(e) =>
+                    onAttributeChange(
+                      attr.key,
+                      e.target.checked ? "true" : "false",
+                    )
+                  }
                   className="h-4 w-4 rounded border-gray-300 focus:ring-black"
                   aria-describedby={`attr-${attr.key}-error`}
                 />
@@ -89,7 +101,7 @@ export function ProductAttributesSection({
 
             <p
               id={`attr-${attr.key}-error`}
-              className="text-red-500 text-sm min-h-[1.25rem] mt-1"
+              className="mt-1 min-h-[1.25rem] text-sm text-red-500"
             ></p>
           </div>
         ))}

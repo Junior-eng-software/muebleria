@@ -3,8 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ProductForm } from "../../../../../components/admin/products/product-form";
-import { CategoryBasicInfo, ProductGeneralData } from "../../../../../components/admin/products/product-general-section";
-import { AttributeDefinition, ProductAttributeValue } from "../../../../../components/admin/products/product-attributes-section";
+import {
+  CategoryBasicInfo,
+  ProductGeneralData,
+} from "../../../../../components/admin/products/product-general-section";
+import {
+  AttributeDefinition,
+  ProductAttributeValue,
+} from "../../../../../components/admin/products/product-attributes-section";
 import { ProductPhotoData } from "../../../../../components/admin/products/product-photo-card";
 import { useToast, ToastContainer } from "../../../../../components/ui/toast";
 
@@ -56,7 +62,11 @@ const mockProductPhotos: ProductPhotoData[] = [
   },
 ];
 
-export default function EditProductPage({ params }: { params: { productId: string } }) {
+export default function EditProductPage({
+  params,
+}: {
+  params: { productId: string };
+}) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { toasts, show, dismiss } = useToast();
@@ -64,7 +74,11 @@ export default function EditProductPage({ params }: { params: { productId: strin
   const handleSubmit = (formData: FormData) => {
     setIsSubmitting(true);
     // Mock update logic
-    console.log("Mock update product", params.productId, Object.fromEntries(formData.entries()));
+    console.log(
+      "Mock update product",
+      params.productId,
+      Object.fromEntries(formData.entries()),
+    );
 
     setTimeout(() => {
       setIsSubmitting(false);
@@ -77,15 +91,17 @@ export default function EditProductPage({ params }: { params: { productId: strin
   };
 
   return (
-    <main className="p-6 max-w-4xl mx-auto space-y-6">
+    <main className="mx-auto max-w-4xl space-y-6 p-6">
       <div className="mb-6">
-        <h1 className="text-2xl font-semibold text-gray-900">Editar producto</h1>
-        <p className="text-gray-500 text-sm mt-1">
+        <h1 className="text-2xl font-semibold text-gray-900">
+          Editar producto
+        </h1>
+        <p className="mt-1 text-sm text-gray-500">
           Actualiza la información del producto y sus fotografías.
         </p>
       </div>
 
-      <div className="bg-white border rounded-lg p-6 shadow-sm">
+      <div className="rounded-lg border bg-white p-6 shadow-sm">
         <ProductForm
           initialData={{
             general: mockProductGeneral,

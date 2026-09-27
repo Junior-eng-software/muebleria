@@ -1,8 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, Mock } from "vitest";
 
-import { ProductForm } from "./product-form";
+import { ProductForm, reconcileAttributes } from "./product-form";
 import { CategoryBasicInfo } from "./product-general-section";
 import { AttributeDefinition } from "./product-attributes-section";
 
@@ -46,8 +46,8 @@ const allAttributesDefs: Record<string, AttributeDefinition[]> = {
 };
 
 describe("ProductForm — Category change with attributes", () => {
-  let onSubmit: ReturnType<typeof vi.fn>;
-  let onCancel: ReturnType<typeof vi.fn>;
+  let onSubmit: Mock;
+  let onCancel: Mock;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -63,7 +63,7 @@ describe("ProductForm — Category change with attributes", () => {
         allAttributesDefs={allAttributesDefs}
         onSubmit={onSubmit}
         onCancel={onCancel}
-      />
+      />,
     );
 
     // 1. Select Comedor
@@ -74,8 +74,12 @@ describe("ProductForm — Category change with attributes", () => {
 
     // 3. Try to change to Sala — dialog must appear
     await user.selectOptions(screen.getByLabelText("Categoría"), "c2");
-    expect(screen.getByRole("dialog", { name: "Cambiar categoría" })).toBeInTheDocument();
-    expect(screen.getByText(/atributos actuales pueden dejar de ser compatibles/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Cambiar categoría" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/atributos actuales pueden dejar de ser compatibles/),
+    ).toBeInTheDocument();
   });
 
   it("Cancelar preserves category and attribute values", async () => {
@@ -86,7 +90,7 @@ describe("ProductForm — Category change with attributes", () => {
         allAttributesDefs={allAttributesDefs}
         onSubmit={onSubmit}
         onCancel={onCancel}
-      />
+      />,
     );
 
     await user.selectOptions(screen.getByLabelText("Categoría"), "c3");
@@ -102,14 +106,16 @@ describe("ProductForm — Category change with attributes", () => {
     await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
 
     // Category stays Comedor
-    expect((screen.getByLabelText("Categoría") as HTMLSelectElement).value).toBe("c3");
+    expect(
+      (screen.getByLabelText("Categoría") as HTMLSelectElement).value,
+    ).toBe("c3");
     // Material stays Roble
     expect(screen.getByLabelText(/Material/)).toHaveValue("Roble");
     // Ancho (Comedor attr) should still be visible
     expect(screen.getByLabelText(/Ancho/)).toBeInTheDocument();
   });
 
-  it("Cambiar categoría confirms the change and updates attributes mock", async () => {
+  it("Cambiar categoría confirms the change and keeps compatible attributes while removing others", async () => {
     const user = userEvent.setup();
     render(
       <ProductForm
@@ -117,30 +123,85 @@ describe("ProductForm — Category change with attributes", () => {
         allAttributesDefs={allAttributesDefs}
         onSubmit={onSubmit}
         onCancel={onCancel}
-      />
+      />,
     );
 
+    // Initial select: Comedor
     await user.selectOptions(screen.getByLabelText("Categoría"), "c3");
-    const materialInput = screen.getByLabelText(/Material/);
-    await user.type(materialInput, "Roble");
+    // Comedor has: Material (Text), Ancho (Number)
+    await user.type(screen.getByLabelText(/Material/), "Roble");
+    await user.type(screen.getByLabelText(/Ancho/), "120");
 
-    // Try to change
+    // Try to change to Sala (has Material (Text) and Es tapizado (Boolean))
     await user.selectOptions(screen.getByLabelText("Categoría"), "c2");
+
     // Confirm
-    await user.click(screen.getByRole("button", { name: "Cambiar categoría" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Cambiar categoría" }),
+    );
 
     // Category should now be Sala
-    expect((screen.getByLabelText("Categoría") as HTMLSelectElement).value).toBe("c2");
-    // Should show Sala attributes (Material + Es tapizado)
-    expect(screen.getByLabelText(/Es tapizado/)).toBeInTheDocument();
-    // Ancho should be gone (Comedor-only)
+    expect(
+      (screen.getByLabelText("Categoría") as HTMLSelectElement).value,
+    ).toBe("c2");
+
+    // Compatible attribute (Material) is kept
+    expect(screen.getByLabelText(/Material/)).toHaveValue("Roble");
+
+    // Incompatible attribute (Ancho) is gone
     expect(screen.queryByLabelText(/Ancho/)).not.toBeInTheDocument();
+
+    // New attribute (Es tapizado) appears empty (false/unselected for Boolean)
+    expect(screen.getByLabelText(/Es tapizado/)).toBeInTheDocument();
+
+    // Toast feedback appears
+    expect(
+      await screen.findByText(/Categoría actualizada/i),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("reconcileAttributes (pure function)", () => {
+  it("keeps value if key and dataType match", () => {
+    const oldDefs: AttributeDefinition[] = [
+      { key: "mat", name: "Material", dataType: "Text" },
+    ];
+    const newDefs: AttributeDefinition[] = [
+      { key: "mat", name: "Material", dataType: "Text" },
+    ];
+    const vals = { mat: "Madera" };
+    expect(reconcileAttributes(oldDefs, newDefs, vals)).toEqual({
+      mat: "Madera",
+    });
+  });
+
+  it("discards value if key matches but dataType differs", () => {
+    const oldDefs: AttributeDefinition[] = [
+      { key: "medida", name: "Medida", dataType: "Text" },
+    ];
+    const newDefs: AttributeDefinition[] = [
+      { key: "medida", name: "Medida", dataType: "Number" },
+    ];
+    const vals = { medida: "100" };
+    expect(reconcileAttributes(oldDefs, newDefs, vals)).toEqual({});
+  });
+
+  it("discards value if key does not exist in new definitions", () => {
+    const oldDefs: AttributeDefinition[] = [
+      { key: "ancho", name: "Ancho", dataType: "Number" },
+    ];
+    const newDefs: AttributeDefinition[] = [
+      { key: "alto", name: "Alto", dataType: "Number" },
+    ];
+    const vals = { ancho: "120" };
+    expect(reconcileAttributes(oldDefs, newDefs, vals)).toEqual({});
   });
 });
 
 describe("ProductForm — Unsaved changes guard", () => {
-  let onSubmit: ReturnType<typeof vi.fn>;
-  let onCancel: ReturnType<typeof vi.fn>;
+  let onSubmit: Mock;
+  let onCancel: Mock;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -156,7 +217,7 @@ describe("ProductForm — Unsaved changes guard", () => {
         allAttributesDefs={allAttributesDefs}
         onSubmit={onSubmit}
         onCancel={onCancel}
-      />
+      />,
     );
 
     // Make the form dirty
@@ -164,7 +225,9 @@ describe("ProductForm — Unsaved changes guard", () => {
 
     // Press Cancel
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(screen.getByRole("dialog", { name: "Descartar cambios" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Descartar cambios" }),
+    ).toBeInTheDocument();
   });
 
   it("Seguir editando keeps all data", async () => {
@@ -175,7 +238,7 @@ describe("ProductForm — Unsaved changes guard", () => {
         allAttributesDefs={allAttributesDefs}
         onSubmit={onSubmit}
         onCancel={onCancel}
-      />
+      />,
     );
 
     await user.type(screen.getByLabelText("Nombre del producto"), "Mesa");
@@ -195,7 +258,7 @@ describe("ProductForm — Unsaved changes guard", () => {
         allAttributesDefs={allAttributesDefs}
         onSubmit={onSubmit}
         onCancel={onCancel}
-      />
+      />,
     );
 
     await user.type(screen.getByLabelText("Nombre del producto"), "Mesa");
@@ -212,7 +275,7 @@ describe("ProductForm — Unsaved changes guard", () => {
         allAttributesDefs={allAttributesDefs}
         onSubmit={onSubmit}
         onCancel={onCancel}
-      />
+      />,
     );
 
     await user.click(screen.getByRole("button", { name: "Cancelar" }));

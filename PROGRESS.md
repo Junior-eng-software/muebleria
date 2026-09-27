@@ -91,3 +91,5 @@
 - Paso 12E-B: UI visual implementada (mock/local presentation).
 - Paso 12E-B1: Corrección IHC y guardrails visuales. Diálogos para cambio de categoría y cambios sin guardar. Feedback contextual inline (Toast). Limpieza de ObjectURLs. Cambio de ruta a `[productId]`.
 - Integración real pendiente de 12E-C; browser->Cloudinary desde UI todavía no validado. US-10 sigue EN PROGRESO.
+-   P a s o   1 2 E - B 2 :   P r e s e r v a r   a t r i b u t o s   c o m p a t i b l e s   e n   m o c k .   I m p l e m e n t a d a   f u n c i o n   p u r a   r e c o n c i l e A t t r i b u t e s   p a r a   m a n t e n e r   v a l o r e s   c u a n d o   c o i n c i d e n   k e y   y   d a t a T y p e .   A n a d i d o   T o a s t   i n f o r m a t i v o .  
+ 

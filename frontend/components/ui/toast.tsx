@@ -14,16 +14,19 @@ export function useToast() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const counterRef = useRef(0);
 
-  const show = useCallback((variant: ToastVariant, text: string, durationMs = 4000) => {
-    const id = `toast-${++counterRef.current}`;
-    setToasts((prev) => [...prev, { id, variant, text }]);
-    if (durationMs > 0) {
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, durationMs);
-    }
-    return id;
-  }, []);
+  const show = useCallback(
+    (variant: ToastVariant, text: string, durationMs = 4000) => {
+      const id = `toast-${++counterRef.current}`;
+      setToasts((prev) => [...prev, { id, variant, text }]);
+      if (durationMs > 0) {
+        setTimeout(() => {
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        }, durationMs);
+      }
+      return id;
+    },
+    [],
+  );
 
   const dismiss = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -56,7 +59,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
     <div
       aria-live="polite"
       aria-label="Notificaciones"
-      className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"
+      className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2"
     >
       {toasts.map((toast) => (
         <Toast key={toast.id} toast={toast} onDismiss={onDismiss} />
@@ -65,7 +68,13 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
   );
 }
 
-function Toast({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: string) => void }) {
+function Toast({
+  toast,
+  onDismiss,
+}: {
+  toast: ToastMessage;
+  onDismiss: (id: string) => void;
+}) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -77,18 +86,21 @@ function Toast({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: stri
   return (
     <div
       role="status"
-      className={`flex items-start gap-3 border p-3 rounded-lg shadow-md transition-all duration-300 ${
+      className={`flex items-start gap-3 rounded-lg border p-3 shadow-md transition-all duration-300 ${
         visible ? "translate-x-0 opacity-100" : "translate-x-4 opacity-0"
       } ${variantStyles[toast.variant]}`}
     >
-      <span className="text-base font-bold leading-none mt-0.5" aria-hidden="true">
+      <span
+        className="mt-0.5 text-base font-bold leading-none"
+        aria-hidden="true"
+      >
         {variantIcons[toast.variant]}
       </span>
-      <p className="text-sm flex-1">{toast.text}</p>
+      <p className="flex-1 text-sm">{toast.text}</p>
       <button
         type="button"
         onClick={() => onDismiss(toast.id)}
-        className="text-current opacity-60 hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-current rounded"
+        className="rounded text-current opacity-60 hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-current"
         aria-label="Cerrar notificación"
       >
         ✕

@@ -32,7 +32,9 @@ describe("ProductsPage (Presentational)", () => {
 
   it("renders the product list with edit links using product id", () => {
     render(<ProductsPage />);
-    expect(screen.getAllByText("Silla de comedor de roble").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Silla de comedor de roble").length,
+    ).toBeGreaterThan(0);
     expect(screen.getAllByText("Comedor").length).toBeGreaterThan(0);
 
     // Desktop edit links should use product.id, not slug
@@ -50,7 +52,7 @@ describe("ProductsPage (Presentational)", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog).toBeInTheDocument();
     expect(
-      screen.getByText(/¿Estás seguro de que deseas eliminar el producto/)
+      screen.getByText(/¿Estás seguro de que deseas eliminar el producto/),
     ).toBeInTheDocument();
   });
 
@@ -60,8 +62,12 @@ describe("ProductsPage (Presentational)", () => {
 
     const deleteBtns = screen.getAllByRole("button", { name: "Eliminar" });
     await user.click(deleteBtns[0]);
-    await user.click(screen.getByRole("button", { name: "Sí, eliminar producto" }));
+    await user.click(
+      screen.getByRole("button", { name: "Sí, eliminar producto" }),
+    );
 
-    expect(await screen.findByText(/retirado del catálogo/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/retirado del catálogo/),
+    ).toBeInTheDocument();
   });
 });
