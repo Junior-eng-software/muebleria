@@ -23,6 +23,9 @@ export default function AdminPage() {
           <Link href="/admin/categories" className="underline text-blue-600">
             Gestionar Categorías
           </Link>
+          <Link href="/admin/products" className="underline text-blue-600">
+            Gestionar Productos
+          </Link>
         </div>
         <button type="button" onClick={handleLogout} className="rounded bg-black px-4 py-2 text-white">
           Cerrar sesión
