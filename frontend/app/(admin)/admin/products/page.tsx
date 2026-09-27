@@ -1,63 +1,73 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ProductOverview,
   ProductTable,
 } from "../../../../components/admin/products/product-table";
 import { ProductDeleteDialog } from "../../../../components/admin/products/product-delete-dialog";
 import { useToast } from "../../../../components/ui/toast";
-
-// Mock data
-const mockProducts: ProductOverview[] = [
-  {
-    id: "1",
-    slug: "silla-comedor-roble",
-    name: "Silla de comedor de roble",
-    categoryName: "Comedor",
-    isActive: true,
-  },
-  {
-    id: "2",
-    slug: "sofa-3-cuerpos-cuero",
-    name: "Sofá 3 cuerpos cuero negro",
-    categoryName: "Sala",
-    isActive: true,
-  },
-  {
-    id: "3",
-    slug: "mesa-centro-vidrio",
-    name: "Mesa de centro de vidrio",
-    categoryName: "Sala",
-    isActive: false,
-  },
-];
+import { listCategories } from "../../../../lib/admin/categories";
+import { productRequestMessage } from "../../../../lib/admin/product-errors";
+import { deleteProduct, listProducts } from "../../../../lib/admin/products";
 
 export default function ProductsPage() {
-  const [products, setProducts] = useState<ProductOverview[]>(mockProducts);
+  const [products, setProducts] = useState<ProductOverview[]>([]);
   const [deletingProduct, setDeletingProduct] =
     useState<ProductOverview | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
   const { show } = useToast();
 
-  const [isLoading] = useState(false);
-  const [error] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleDeleteConfirm = () => {
-    if (!deletingProduct) return;
+  useEffect(() => {
+    let active = true;
+    void Promise.all([listProducts(), listCategories()])
+      .then(([result, categories]) => {
+        if (!active) return;
+        const names = new Map(
+          categories.map((category) => [category.id, category.name]),
+        );
+        setProducts(
+          result.map((product) => ({
+            id: product.id,
+            slug: product.slug,
+            name: product.name,
+            categoryName:
+              names.get(product.categoryId) ?? "Categoría no disponible",
+            isActive: true,
+          })),
+        );
+      })
+      .catch((requestError: unknown) => {
+        if (active) setError(productRequestMessage(requestError));
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleDeleteConfirm = async () => {
+    if (!deletingProduct || isDeleting) return;
+    const target = deletingProduct;
     setIsDeleting(true);
-
-    // Simulate delete processing
-    setTimeout(() => {
-      setProducts((prev) => prev.filter((p) => p.id !== deletingProduct.id));
-      show(
-        "success",
-        `Producto "${deletingProduct.name}" retirado del catálogo.`,
-      );
+    setDeleteError(undefined);
+    try {
+      await deleteProduct(target.id);
+      setProducts((prev) => prev.filter((product) => product.id !== target.id));
+      show("success", `Producto "${target.name}" retirado del catálogo.`);
       setDeletingProduct(null);
+    } catch (requestError) {
+      setDeleteError(productRequestMessage(requestError));
+    } finally {
       setIsDeleting(false);
-    }, 600);
+    }
   };
 
   return (
@@ -81,15 +91,23 @@ export default function ProductsPage() {
         products={products}
         isLoading={isLoading}
         error={error}
-        onDeleteClick={(product) => setDeletingProduct(product)}
+        onDeleteClick={(product) => {
+          setDeleteError(undefined);
+          setDeletingProduct(product);
+        }}
       />
 
       <ProductDeleteDialog
         isOpen={deletingProduct !== null}
         productName={deletingProduct?.name || ""}
-        onConfirm={handleDeleteConfirm}
-        onCancel={() => setDeletingProduct(null)}
+        onConfirm={() => {
+          void handleDeleteConfirm();
+        }}
+        onCancel={() => {
+          if (!isDeleting) setDeletingProduct(null);
+        }}
         isDeleting={isDeleting}
+        error={deleteError}
       />
     </main>
   );

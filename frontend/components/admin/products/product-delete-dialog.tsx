@@ -6,6 +6,7 @@ interface ProductDeleteDialogProps {
   onConfirm: () => void;
   onCancel: () => void;
   isDeleting?: boolean;
+  error?: string;
 }
 
 export function ProductDeleteDialog({
@@ -14,6 +15,7 @@ export function ProductDeleteDialog({
   onConfirm,
   onCancel,
   isDeleting,
+  error,
 }: ProductDeleteDialogProps) {
   return (
     <Modal
@@ -28,8 +30,12 @@ export function ProductDeleteDialog({
           para su venta. No se eliminarán los datos físicamente.
         </p>
 
-        {/* Espacio para error visual */}
-        <p className="min-h-[1.25rem] text-sm text-red-500"></p>
+        <p
+          role={error ? "alert" : undefined}
+          className="min-h-[1.25rem] text-sm text-red-500"
+        >
+          {error}
+        </p>
 
         <div className="mt-6 flex justify-end gap-3 border-t pt-4">
           <button

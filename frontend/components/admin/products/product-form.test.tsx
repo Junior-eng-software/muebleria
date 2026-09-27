@@ -1,10 +1,14 @@
-import { render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi, Mock } from "vitest";
-
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductForm, reconcileAttributes } from "./product-form";
-import { CategoryBasicInfo } from "./product-general-section";
-import { AttributeDefinition } from "./product-attributes-section";
+import { ToastProvider } from "../../ui/toast";
 
 vi.mock("../../ui/modal", () => ({
   Modal: ({
@@ -26,266 +30,280 @@ vi.mock("../../ui/modal", () => ({
       </div>
     ) : null,
 }));
+import type { Category } from "../../../lib/admin/categories";
+import { ApiError } from "../../../lib/api";
 
-import { ToastProvider } from "../../ui/toast";
+const createProduct = vi.fn();
+const updateProduct = vi.fn();
+const getUploadSignature = vi.fn();
+const registerProductPhoto = vi.fn();
+const uploadToCloudinary = vi.fn();
+vi.mock("../../../lib/admin/products", () => ({
+  createProduct: (...args: unknown[]) => createProduct(...args),
+  updateProduct: (...args: unknown[]) => updateProduct(...args),
+  getUploadSignature: (...args: unknown[]) => getUploadSignature(...args),
+  registerProductPhoto: (...args: unknown[]) => registerProductPhoto(...args),
+  deleteProductPhoto: vi.fn(),
+}));
+vi.mock("../../../lib/admin/upload-product-photo", () => ({
+  uploadToCloudinary: (...args: unknown[]) => uploadToCloudinary(...args),
+}));
 
-const renderWithToast = (ui: React.ReactElement) => {
-  return render(<ToastProvider>{ui}</ToastProvider>);
-};
-
-const categories: CategoryBasicInfo[] = [
-  { id: "c1", name: "Dormitorio" },
-  { id: "c2", name: "Sala" },
-  { id: "c3", name: "Comedor" },
+const categoryOne = "11111111-1111-4111-8111-111111111111";
+const categoryTwo = "22222222-2222-4222-8222-222222222222";
+const productId = "33333333-3333-4333-8333-333333333333";
+const categories: Category[] = [
+  {
+    id: categoryOne,
+    name: "Comedor",
+    slug: "comedor",
+    attributes: [
+      {
+        key: "material",
+        name: "Material",
+        dataType: "Text",
+        isFilterable: false,
+      },
+      { key: "ancho", name: "Ancho", dataType: "Number", isFilterable: false },
+      {
+        key: "tapizado",
+        name: "Tapizado",
+        dataType: "Boolean",
+        isFilterable: false,
+      },
+    ],
+  },
+  {
+    id: categoryTwo,
+    name: "Sala",
+    slug: "sala",
+    attributes: [
+      {
+        key: "material",
+        name: "Material",
+        dataType: "Text",
+        isFilterable: false,
+      },
+      { key: "ancho", name: "Ancho", dataType: "Text", isFilterable: false },
+    ],
+  },
 ];
-
-const allAttributesDefs: Record<string, AttributeDefinition[]> = {
-  c1: [{ key: "material", name: "Material", dataType: "Text" }],
-  c2: [
-    { key: "material", name: "Material", dataType: "Text" },
-    { key: "tapizado", name: "Es tapizado", dataType: "Boolean" },
-  ],
-  c3: [
-    { key: "material", name: "Material", dataType: "Text" },
-    { key: "ancho", name: "Ancho (cm)", dataType: "Number" },
-  ],
+const savedProduct = {
+  id: productId,
+  categoryId: categoryOne,
+  name: "Mesa",
+  slug: "mesa",
+  description: "",
+  attributes: {},
 };
 
-describe("ProductForm — Category change with attributes", () => {
-  let onSubmit: Mock;
-  let onCancel: Mock;
+function renderForm(
+  props: Partial<React.ComponentProps<typeof ProductForm>> = {},
+) {
+  return render(
+    <ToastProvider>
+      <ProductForm categories={categories} onCancel={vi.fn()} {...props} />
+    </ToastProvider>,
+  );
+}
 
+describe("ProductForm integration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    onSubmit = vi.fn();
-    onCancel = vi.fn();
+    createProduct.mockImplementation(async (input) => ({
+      id: productId,
+      ...input,
+    }));
+    updateProduct.mockImplementation(async (_id, input) => ({
+      id: productId,
+      ...input,
+    }));
+    getUploadSignature.mockResolvedValue({ uploadUrl: "https://api.cloudinary.com/v1_1/demo/image/upload" });
+    uploadToCloudinary.mockResolvedValue({
+      publicId: "products/mesa/photo",
+      secureUrl: "https://res.cloudinary.com/demo/image/upload/photo.png",
+      version: 1,
+      signature: "response-signature",
+      partLabel: null,
+      sortOrder: 0,
+    });
+    registerProductPhoto.mockResolvedValue({
+      id: "44444444-4444-4444-8444-444444444444",
+      secureUrl: "https://res.cloudinary.com/demo/image/upload/photo.png",
+      partLabel: null,
+      sortOrder: 0,
+    });
+    globalThis.URL.createObjectURL = vi.fn(() => "blob:pending-product-photo");
+    globalThis.URL.revokeObjectURL = vi.fn();
   });
 
-  it("shows confirmation dialog when changing category after filling attributes", async () => {
+  it("uses RHF/Zod and sends typed primitive attributes to Product BFF", async () => {
     const user = userEvent.setup();
-    renderWithToast(
-      <ProductForm
-        categories={categories}
-        allAttributesDefs={allAttributesDefs}
-        onSubmit={onSubmit}
-        onCancel={onCancel}
-      />,
-    );
-
-    // 1. Select Comedor
-    await user.selectOptions(screen.getByLabelText("Categoría"), "c3");
-    // 2. Fill Material attribute
-    const materialInput = screen.getByLabelText(/Material/);
-    await user.type(materialInput, "Roble");
-
-    // 3. Try to change to Sala — dialog must appear
-    await user.selectOptions(screen.getByLabelText("Categoría"), "c2");
+    renderForm();
+    await user.click(screen.getByRole("button", { name: "Crear producto" }));
+    expect(createProduct).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("dialog", { name: "Cambiar categoría" }),
+      await screen.findByText("El nombre es obligatorio."),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/atributos actuales pueden dejar de ser compatibles/),
-    ).toBeInTheDocument();
-  });
-
-  it("Cancelar preserves category and attribute values", async () => {
-    const user = userEvent.setup();
-    renderWithToast(
-      <ProductForm
-        categories={categories}
-        allAttributesDefs={allAttributesDefs}
-        onSubmit={onSubmit}
-        onCancel={onCancel}
-      />,
-    );
-
-    await user.selectOptions(screen.getByLabelText("Categoría"), "c3");
-    const materialInput = screen.getByLabelText(/Material/);
-    await user.type(materialInput, "Roble");
-
-    // Try to change
-    await user.selectOptions(screen.getByLabelText("Categoría"), "c2");
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-
-    // Cancel
-    const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
-
-    // Category stays Comedor
-    expect(
-      (screen.getByLabelText("Categoría") as HTMLSelectElement).value,
-    ).toBe("c3");
-    // Material stays Roble
-    expect(screen.getByLabelText(/Material/)).toHaveValue("Roble");
-    // Ancho (Comedor attr) should still be visible
-    expect(screen.getByLabelText(/Ancho/)).toBeInTheDocument();
-  });
-
-  it("Cambiar categoría confirms the change and keeps compatible attributes while removing others", async () => {
-    const user = userEvent.setup();
-    renderWithToast(
-      <ProductForm
-        categories={categories}
-        allAttributesDefs={allAttributesDefs}
-        onSubmit={onSubmit}
-        onCancel={onCancel}
-      />,
-    );
-
-    // Initial select: Comedor
-    await user.selectOptions(screen.getByLabelText("Categoría"), "c3");
-    // Comedor has: Material (Text), Ancho (Number)
+    await user.type(screen.getByLabelText("Nombre del producto"), "Mesa");
+    await user.type(screen.getByLabelText("Slug"), "mesa");
+    await user.selectOptions(screen.getByLabelText("Categoría"), categoryOne);
     await user.type(screen.getByLabelText(/Material/), "Roble");
-    await user.type(screen.getByLabelText(/Ancho/), "120");
-
-    // Try to change to Sala (has Material (Text) and Es tapizado (Boolean))
-    await user.selectOptions(screen.getByLabelText("Categoría"), "c2");
-
-    // Confirm
-    const dialog = screen.getByRole("dialog");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Cambiar categoría" }),
-    );
-
-    // Category should now be Sala
-    expect(
-      (screen.getByLabelText("Categoría") as HTMLSelectElement).value,
-    ).toBe("c2");
-
-    // Compatible attribute (Material) is kept
-    expect(screen.getByLabelText(/Material/)).toHaveValue("Roble");
-
-    // Incompatible attribute (Ancho) is gone
-    expect(screen.queryByLabelText(/Ancho/)).not.toBeInTheDocument();
-
-    // New attribute (Es tapizado) appears empty (false/unselected for Boolean)
-    expect(screen.getByLabelText(/Es tapizado/)).toBeInTheDocument();
-
-    // Toast feedback appears
-    expect(
-      await screen.findByText(/Categoría actualizada/i),
-    ).toBeInTheDocument();
-  });
-});
-
-describe("reconcileAttributes (pure function)", () => {
-  it("keeps value if key and dataType match", () => {
-    const oldDefs: AttributeDefinition[] = [
-      { key: "mat", name: "Material", dataType: "Text" },
-    ];
-    const newDefs: AttributeDefinition[] = [
-      { key: "mat", name: "Material", dataType: "Text" },
-    ];
-    const vals = { mat: "Madera" };
-    expect(reconcileAttributes(oldDefs, newDefs, vals)).toEqual({
-      mat: "Madera",
+    await user.type(screen.getByLabelText(/Ancho/), "120.5");
+    await user.click(screen.getByLabelText(/Tapizado/));
+    await user.click(screen.getByRole("button", { name: "Crear producto" }));
+    await waitFor(() => expect(createProduct).toHaveBeenCalledOnce());
+    expect(createProduct.mock.calls[0][0]).toEqual({
+      categoryId: categoryOne,
+      name: "Mesa",
+      slug: "mesa",
+      description: "",
+      attributes: { material: "Roble", ancho: 120.5, tapizado: true },
     });
   });
 
-  it("discards value if key matches but dataType differs", () => {
-    const oldDefs: AttributeDefinition[] = [
-      { key: "medida", name: "Medida", dataType: "Text" },
-    ];
-    const newDefs: AttributeDefinition[] = [
-      { key: "medida", name: "Medida", dataType: "Number" },
-    ];
-    const vals = { medida: "100" };
-    expect(reconcileAttributes(oldDefs, newDefs, vals)).toEqual({});
-  });
-
-  it("discards value if key does not exist in new definitions", () => {
-    const oldDefs: AttributeDefinition[] = [
-      { key: "ancho", name: "Ancho", dataType: "Number" },
-    ];
-    const newDefs: AttributeDefinition[] = [
-      { key: "alto", name: "Alto", dataType: "Number" },
-    ];
-    const vals = { ancho: "120" };
-    expect(reconcileAttributes(oldDefs, newDefs, vals)).toEqual({});
-  });
-});
-
-describe("ProductForm — Unsaved changes guard", () => {
-  let onSubmit: Mock;
-  let onCancel: Mock;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    onSubmit = vi.fn();
-    onCancel = vi.fn();
-  });
-
-  it("shows discard dialog when cancelling with dirty form", async () => {
+  it("preserves compatible category attributes only after confirmation", async () => {
     const user = userEvent.setup();
-    renderWithToast(
-      <ProductForm
-        categories={categories}
-        allAttributesDefs={allAttributesDefs}
-        onSubmit={onSubmit}
-        onCancel={onCancel}
-      />,
+    renderForm({
+      initialProduct: {
+        ...savedProduct,
+        attributes: { material: "Roble", ancho: 120 },
+      },
+    });
+    await user.selectOptions(screen.getByLabelText("Categoría"), categoryTwo);
+    const dialog = screen.getByRole("dialog", { name: "Cambiar categoría" });
+    expect(screen.getByLabelText(/Material/)).toHaveValue("Roble");
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByLabelText("Categoría")).toHaveValue(categoryOne);
+    expect(screen.getByLabelText(/Ancho/)).toHaveValue(120);
+    await user.selectOptions(screen.getByLabelText("Categoría"), categoryTwo);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Cambiar categoría",
+      }),
     );
+    expect(screen.getByLabelText("Categoría")).toHaveValue(categoryTwo);
+    expect(screen.getByLabelText(/Material/)).toHaveValue("Roble");
+    expect(screen.getByLabelText(/Ancho/)).toHaveValue("");
+    expect(
+      await screen.findByText(/Categoría actualizada/),
+    ).toBeInTheDocument();
+  });
 
-    // Make the form dirty
+  it("does not recreate Product after photo signing failure", async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    const onPersisted = vi.fn();
+    getUploadSignature.mockRejectedValue(new Error("Firma no disponible."));
+    renderForm({ onSaved, onPersisted });
     await user.type(screen.getByLabelText("Nombre del producto"), "Mesa");
+    await user.type(screen.getByLabelText("Slug"), "mesa");
+    await user.selectOptions(screen.getByLabelText("Categoría"), categoryOne);
+    const fileInput = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["png"], "foto.png", { type: "image/png" })] },
+    });
+    await user.click(screen.getByRole("button", { name: "Crear producto" }));
+    expect(
+      await screen.findByText(/Producto guardado. 1 fotografía/),
+    ).toBeInTheDocument();
+    expect(createProduct).toHaveBeenCalledOnce();
+    expect(getUploadSignature).toHaveBeenCalledOnce();
+    expect(onPersisted).toHaveBeenCalledWith(productId);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Crear producto" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(getUploadSignature).toHaveBeenCalledTimes(2));
+    expect(createProduct).toHaveBeenCalledOnce();
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
 
-    // Press Cancel
+  it("completes create with a photo before calling onSaved", async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    renderForm({ onSaved });
+    await user.type(screen.getByLabelText("Nombre del producto"), "Mesa");
+    await user.type(screen.getByLabelText("Slug"), "mesa");
+    await user.selectOptions(screen.getByLabelText("Categoría"), categoryOne);
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: { files: [new File(["png"], "foto.png", { type: "image/png" })] },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Crear producto" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: productId }));
+    expect(getUploadSignature).toHaveBeenCalledWith(productId, expect.any(Object));
+    expect(uploadToCloudinary).toHaveBeenCalledOnce();
+    expect(registerProductPhoto).toHaveBeenCalledWith(productId, expect.any(Object));
+    expect(createProduct).toHaveBeenCalledOnce();
+  });
+
+  it("updates the persisted Product after a partial photo failure without another create or upload", async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    registerProductPhoto.mockRejectedValueOnce(new Error("Registro pendiente."));
+    renderForm({ onSaved });
+    await user.type(screen.getByLabelText("Nombre del producto"), "Mesa");
+    await user.type(screen.getByLabelText("Slug"), "mesa");
+    await user.selectOptions(screen.getByLabelText("Categoría"), categoryOne);
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: { files: [new File(["png"], "foto.png", { type: "image/png" })] },
+    });
+    await user.click(screen.getByRole("button", { name: "Crear producto" }));
+    expect(await screen.findByText(/Producto guardado. 1 fotografía/)).toBeInTheDocument();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Nombre del producto"), " nueva");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(updateProduct).toHaveBeenCalledWith(productId, expect.objectContaining({ name: "Mesa nueva" }));
+    expect(createProduct).toHaveBeenCalledOnce();
+    expect(registerProductPhoto).toHaveBeenCalledTimes(2);
+    expect(uploadToCloudinary).toHaveBeenCalledOnce();
+    expect(getUploadSignature).toHaveBeenCalledOnce();
+  });
+
+  it("shows a visible slug conflict from the BFF without losing form data", async () => {
+    const user = userEvent.setup();
+    createProduct.mockRejectedValueOnce(new ApiError(409, undefined, {
+      error: "A product with slug 'mesa' already exists.",
+    }));
+    renderForm();
+    await user.type(screen.getByLabelText("Nombre del producto"), "Mesa");
+    await user.type(screen.getByLabelText("Slug"), "mesa");
+    await user.selectOptions(screen.getByLabelText("Categoría"), categoryOne);
+    await user.click(screen.getByRole("button", { name: "Crear producto" }));
+    expect(await screen.findAllByText(/slug ya está en uso/i)).not.toHaveLength(0);
+    expect(screen.getByLabelText("Nombre del producto")).toHaveValue("Mesa");
+  });
+
+  it("tracks unsaved changes and warns without implying saved Product is removed", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    renderForm({ onCancel, initialProduct: savedProduct });
+    await user.type(screen.getByLabelText("Nombre del producto"), " nueva");
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(
       screen.getByRole("dialog", { name: "Descartar cambios" }),
     ).toBeInTheDocument();
-  });
-
-  it("Seguir editando keeps all data", async () => {
-    const user = userEvent.setup();
-    renderWithToast(
-      <ProductForm
-        categories={categories}
-        allAttributesDefs={allAttributesDefs}
-        onSubmit={onSubmit}
-        onCancel={onCancel}
-      />,
-    );
-
-    await user.type(screen.getByLabelText("Nombre del producto"), "Mesa");
-    await user.click(screen.getByRole("button", { name: "Cancelar" }));
-
-    // Seguir editando
     await user.click(screen.getByRole("button", { name: "Seguir editando" }));
     expect(onCancel).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Nombre del producto")).toHaveValue("Mesa");
   });
+});
 
-  it("Descartar cambios calls onCancel", async () => {
-    const user = userEvent.setup();
-    renderWithToast(
-      <ProductForm
-        categories={categories}
-        allAttributesDefs={allAttributesDefs}
-        onSubmit={onSubmit}
-        onCancel={onCancel}
-      />,
-    );
-
-    await user.type(screen.getByLabelText("Nombre del producto"), "Mesa");
-    await user.click(screen.getByRole("button", { name: "Cancelar" }));
-    await user.click(screen.getByRole("button", { name: "Descartar cambios" }));
-    expect(onCancel).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not show dialog when cancelling a clean form", async () => {
-    const user = userEvent.setup();
-    renderWithToast(
-      <ProductForm
-        categories={categories}
-        allAttributesDefs={allAttributesDefs}
-        onSubmit={onSubmit}
-        onCancel={onCancel}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(onCancel).toHaveBeenCalledTimes(1);
+describe("reconcileAttributes", () => {
+  it("keeps only keys with the same dataType", () => {
+    expect(
+      reconcileAttributes(categories[0].attributes, categories[1].attributes, {
+        material: "Roble",
+        ancho: 120,
+        tapizado: false,
+      }),
+    ).toEqual({ material: "Roble" });
   });
 });
