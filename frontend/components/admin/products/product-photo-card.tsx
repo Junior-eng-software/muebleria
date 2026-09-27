@@ -1,4 +1,3 @@
-import { ReactNode } from "react";
 
 export type PhotoState = "ready" | "uploading" | "success" | "error";
 
@@ -92,7 +91,7 @@ export function ProductPhotoCard({ photo, onRemove, onMoveUp, onMoveDown, onRetr
             <button 
               type="button" 
               onClick={() => onMoveDown?.(photo.id)}
-              disabled={isFirst}
+              disabled={isFirst || photo.state === "uploading"}
               className="p-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed"
               aria-label="Mover a la izquierda / menor orden"
             >
@@ -103,7 +102,7 @@ export function ProductPhotoCard({ photo, onRemove, onMoveUp, onMoveDown, onRetr
             <button 
               type="button" 
               onClick={() => onMoveUp?.(photo.id)}
-              disabled={isLast}
+              disabled={isLast || photo.state === "uploading"}
               className="p-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed"
               aria-label="Mover a la derecha / mayor orden"
             >

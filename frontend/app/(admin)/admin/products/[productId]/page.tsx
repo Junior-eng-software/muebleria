@@ -6,6 +6,7 @@ import { ProductForm } from "../../../../../components/admin/products/product-fo
 import { CategoryBasicInfo, ProductGeneralData } from "../../../../../components/admin/products/product-general-section";
 import { AttributeDefinition, ProductAttributeValue } from "../../../../../components/admin/products/product-attributes-section";
 import { ProductPhotoData } from "../../../../../components/admin/products/product-photo-card";
+import { useToast, ToastContainer } from "../../../../../components/ui/toast";
 
 // Mock data
 const mockCategories: CategoryBasicInfo[] = [
@@ -15,14 +16,12 @@ const mockCategories: CategoryBasicInfo[] = [
 ];
 
 const mockAttributesDef: Record<string, AttributeDefinition[]> = {
-  "c1": [
-    { key: "material", name: "Material", dataType: "Text" },
-  ],
-  "c2": [
+  c1: [{ key: "material", name: "Material", dataType: "Text" }],
+  c2: [
     { key: "material", name: "Material", dataType: "Text" },
     { key: "tapizado", name: "Es tapizado", dataType: "Boolean" },
   ],
-  "c3": [
+  c3: [
     { key: "material", name: "Material", dataType: "Text" },
     { key: "ancho", name: "Ancho (cm)", dataType: "Number" },
   ],
@@ -41,23 +40,40 @@ const mockProductAttributes: ProductAttributeValue[] = [
 ];
 
 const mockProductPhotos: ProductPhotoData[] = [
-  { id: "p1", secureUrl: "https://via.placeholder.com/400x400.png?text=Frontal", partLabel: "Frontal", sortOrder: 0, state: "ready" },
-  { id: "p2", secureUrl: "https://via.placeholder.com/400x400.png?text=Lateral", partLabel: "Lateral", sortOrder: 1, state: "ready" },
+  {
+    id: "p1",
+    secureUrl: "https://via.placeholder.com/400x400.png?text=Frontal",
+    partLabel: "Frontal",
+    sortOrder: 0,
+    state: "ready",
+  },
+  {
+    id: "p2",
+    secureUrl: "https://via.placeholder.com/400x400.png?text=Lateral",
+    partLabel: "Lateral",
+    sortOrder: 1,
+    state: "ready",
+  },
 ];
 
-export default function EditProductPage({ params }: { params: { slug: string } }) {
+export default function EditProductPage({ params }: { params: { productId: string } }) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { toasts, show, dismiss } = useToast();
 
   const handleSubmit = (formData: FormData) => {
     setIsSubmitting(true);
     // Mock update logic
-    console.log("Mock update product", Object.fromEntries(formData.entries()));
-    
+    console.log("Mock update product", params.productId, Object.fromEntries(formData.entries()));
+
     setTimeout(() => {
       setIsSubmitting(false);
-      router.push("/admin/products");
+      show("success", "Producto guardado correctamente.");
     }, 1000);
+  };
+
+  const handleCancel = () => {
+    router.push("/admin/products");
   };
 
   return (
@@ -70,7 +86,7 @@ export default function EditProductPage({ params }: { params: { slug: string } }
       </div>
 
       <div className="bg-white border rounded-lg p-6 shadow-sm">
-        <ProductForm 
+        <ProductForm
           initialData={{
             general: mockProductGeneral,
             attributes: mockProductAttributes,
@@ -79,10 +95,12 @@ export default function EditProductPage({ params }: { params: { slug: string } }
           categories={mockCategories}
           allAttributesDefs={mockAttributesDef}
           onSubmit={handleSubmit}
-          onCancelHref="/admin/products"
+          onCancel={handleCancel}
           isSubmitting={isSubmitting}
         />
       </div>
+
+      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </main>
   );
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ProductOverview, ProductTable } from "../../../../components/admin/products/product-table";
 import { ProductDeleteDialog } from "../../../../components/admin/products/product-delete-dialog";
+import { useToast, ToastContainer } from "../../../../components/ui/toast";
 
 // Mock data
 const mockProducts: ProductOverview[] = [
@@ -15,17 +16,23 @@ const mockProducts: ProductOverview[] = [
 export default function ProductsPage() {
   const [products, setProducts] = useState<ProductOverview[]>(mockProducts);
   const [deletingProduct, setDeletingProduct] = useState<ProductOverview | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const { toasts, show, dismiss } = useToast();
 
   const [isLoading] = useState(false);
   const [error] = useState<string | null>(null);
 
   const handleDeleteConfirm = () => {
-    if (deletingProduct) {
-      // simulate delete
-      setProducts(products.filter(p => p.id !== deletingProduct.id));
+    if (!deletingProduct) return;
+    setIsDeleting(true);
+
+    // Simulate delete processing
+    setTimeout(() => {
+      setProducts((prev) => prev.filter((p) => p.id !== deletingProduct.id));
+      show("success", `Producto "${deletingProduct.name}" retirado del catálogo.`);
       setDeletingProduct(null);
-      // feedback visual success can be a toast, we just remove it from list
-    }
+      setIsDeleting(false);
+    }, 600);
   };
 
   return (
@@ -37,7 +44,7 @@ export default function ProductsPage() {
             Gestiona el catálogo de productos y sus fotografías.
           </p>
         </div>
-        <Link 
+        <Link
           href="/admin/products/new"
           className="bg-black text-white px-4 py-2 rounded text-sm font-medium hover:bg-gray-800 text-center whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-black focus:ring-offset-2"
         >
@@ -45,11 +52,11 @@ export default function ProductsPage() {
         </Link>
       </div>
 
-      <ProductTable 
-        products={products} 
+      <ProductTable
+        products={products}
         isLoading={isLoading}
         error={error}
-        onDeleteClick={(product) => setDeletingProduct(product)} 
+        onDeleteClick={(product) => setDeletingProduct(product)}
       />
 
       <ProductDeleteDialog
@@ -57,7 +64,10 @@ export default function ProductsPage() {
         productName={deletingProduct?.name || ""}
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeletingProduct(null)}
+        isDeleting={isDeleting}
       />
+
+      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </main>
   );
 }

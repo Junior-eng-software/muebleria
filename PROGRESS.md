@@ -89,4 +89,5 @@
 - Paso 12D.2: el primer upload directo a Cloudinary respondió `401 Invalid Signature`; no se registró ProductPhoto. La causa demostrada fue el orden no canónico de los parámetros antes de `SignParameters`. En 12D.2B se implementó localmente la firma con parámetros ordenados y se reforzaron las pruebas; el fix PR #18 se desplegó y validó; el E2E real de upload, registro, listado y soft delete quedó completado. US-10 continúa EN PROGRESO.
 - Paso 12E-A: BFF de Products y ProductPhotos implementado.
 - Paso 12E-B: UI visual implementada (mock/local presentation).
+- Paso 12E-B1: Corrección IHC y guardrails visuales. Diálogos para cambio de categoría y cambios sin guardar. Feedback contextual inline (Toast). Limpieza de ObjectURLs. Cambio de ruta a `[productId]`.
 - Integración real pendiente de 12E-C; browser->Cloudinary desde UI todavía no validado. US-10 sigue EN PROGRESO.

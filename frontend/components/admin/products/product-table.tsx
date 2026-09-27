@@ -86,7 +86,7 @@ export function ProductTable({ products, isLoading, error, onDeleteClick }: Prod
                 </td>
                 <td className="p-4 text-right space-x-4">
                   <Link 
-                    href={`/admin/products/${product.slug}`}
+                    href={`/admin/products/${product.id}`}
                     className="text-black hover:underline focus:outline-none focus:ring-2 focus:ring-black rounded px-1"
                   >
                     Editar
@@ -129,7 +129,7 @@ export function ProductTable({ products, isLoading, error, onDeleteClick }: Prod
             </div>
             <div className="flex gap-3 pt-3 border-t">
               <Link 
-                href={`/admin/products/${product.slug}`}
+                href={`/admin/products/${product.id}`}
                 className="flex-1 text-center py-2 bg-gray-100 rounded text-sm font-medium hover:bg-gray-200"
               >
                 Editar

@@ -1,47 +1,78 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { ProductPhotoData, ProductPhotoCard } from "./product-photo-card";
+import { Modal } from "../../ui/modal";
 
 interface ProductPhotosSectionProps {
   initialPhotos?: ProductPhotoData[];
 }
 
+/** Track which IDs were created by createObjectURL so we only revoke those */
+function isLocalObjectUrl(url: string): boolean {
+  return url.startsWith("blob:");
+}
+
 export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectionProps) {
   const [photos, setPhotos] = useState<ProductPhotoData[]>(initialPhotos);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const MAX_PHOTOS = 8;
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    // Simulate mock upload
-    const newPhotos: ProductPhotoData[] = Array.from(files).map((file, index) => ({
-      id: `mock-id-${Date.now()}-${index}`,
-      secureUrl: URL.createObjectURL(file), // create local preview
-      sortOrder: photos.length + index,
-      state: "uploading",
-    }));
-
-    const availableSlots = MAX_PHOTOS - photos.length;
-    const photosToAdd = newPhotos.slice(0, availableSlots);
-    
-    if (photosToAdd.length > 0) {
-      setPhotos(prev => [...prev, ...photosToAdd]);
-      
-      // Simulate finish upload after 1.5s
-      photosToAdd.forEach(photo => {
-        setTimeout(() => {
-          setPhotos(current => 
-            current.map(p => p.id === photo.id ? { ...p, state: "success" } : p)
-          );
-        }, 1500);
+  // --- ObjectURL cleanup on unmount ---
+  useEffect(() => {
+    return () => {
+      // On unmount, revoke any remaining local ObjectURLs
+      photos.forEach((p) => {
+        if (isLocalObjectUrl(p.secureUrl)) {
+          URL.revokeObjectURL(p.secureUrl);
+        }
       });
-    }
-    
-    // Reset input
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup only on unmount
+  }, []);
+
+  const handleFileSelect = useCallback(
+    (files: FileList) => {
+      if (files.length === 0) return;
+
+      const newPhotos: ProductPhotoData[] = Array.from(files).map((file, index) => ({
+        id: `mock-id-${Date.now()}-${index}`,
+        secureUrl: URL.createObjectURL(file),
+        sortOrder: photos.length + index,
+        state: "uploading" as const,
+      }));
+
+      const availableSlots = MAX_PHOTOS - photos.length;
+      const photosToAdd = newPhotos.slice(0, availableSlots);
+
+      // Revoke ObjectURLs for photos that won't be added (overflow)
+      newPhotos.slice(availableSlots).forEach((p) => {
+        URL.revokeObjectURL(p.secureUrl);
+      });
+
+      if (photosToAdd.length > 0) {
+        setPhotos((prev) => [...prev, ...photosToAdd]);
+
+        // Simulate finish upload after 1.5s
+        photosToAdd.forEach((photo) => {
+          setTimeout(() => {
+            setPhotos((current) =>
+              current.map((p) =>
+                p.id === photo.id ? { ...p, state: "success" as const } : p
+              )
+            );
+          }, 1500);
+        });
+      }
+
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    },
+    [photos.length]
+  );
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) handleFileSelect(e.target.files);
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -52,51 +83,42 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      // Create a mock event to reuse handleFileSelect logic
-      const mockEvent = {
-        target: { files: e.dataTransfer.files }
-      } as unknown as React.ChangeEvent<HTMLInputElement>;
-      
-      handleFileSelect(mockEvent);
+      handleFileSelect(e.dataTransfer.files);
     }
   };
 
-  const removePhoto = (id: string) => {
-    setPhotos(prev => {
-      const filtered = prev.filter(p => p.id !== id);
-      // Re-adjust sortOrders to maintain sequence 0, 1, 2...
+  const confirmRemovePhoto = () => {
+    if (!deleteTarget) return;
+    setPhotos((prev) => {
+      const removed = prev.find((p) => p.id === deleteTarget);
+      if (removed && isLocalObjectUrl(removed.secureUrl)) {
+        URL.revokeObjectURL(removed.secureUrl);
+      }
+      const filtered = prev.filter((p) => p.id !== deleteTarget);
       return filtered.map((p, index) => ({ ...p, sortOrder: index }));
     });
+    setDeleteTarget(null);
   };
 
   const movePhotoDown = (id: string) => {
-    const index = photos.findIndex(p => p.id === id);
-    if (index > 0) {
-      const newPhotos = [...photos];
-      const temp = newPhotos[index - 1].sortOrder;
-      newPhotos[index - 1].sortOrder = newPhotos[index].sortOrder;
-      newPhotos[index].sortOrder = temp;
-      
-      // sort array by new sortOrder
-      newPhotos.sort((a, b) => a.sortOrder - b.sortOrder);
-      setPhotos(newPhotos);
-    }
+    setPhotos((prev) => {
+      const index = prev.findIndex((p) => p.id === id);
+      if (index <= 0) return prev;
+      const updated = [...prev];
+      [updated[index - 1], updated[index]] = [updated[index], updated[index - 1]];
+      return updated.map((p, i) => ({ ...p, sortOrder: i }));
+    });
   };
 
   const movePhotoUp = (id: string) => {
-    const index = photos.findIndex(p => p.id === id);
-    if (index < photos.length - 1) {
-      const newPhotos = [...photos];
-      const temp = newPhotos[index + 1].sortOrder;
-      newPhotos[index + 1].sortOrder = newPhotos[index].sortOrder;
-      newPhotos[index].sortOrder = temp;
-      
-      // sort array by new sortOrder
-      newPhotos.sort((a, b) => a.sortOrder - b.sortOrder);
-      setPhotos(newPhotos);
-    }
+    setPhotos((prev) => {
+      const index = prev.findIndex((p) => p.id === id);
+      if (index < 0 || index >= prev.length - 1) return prev;
+      const updated = [...prev];
+      [updated[index], updated[index + 1]] = [updated[index + 1], updated[index]];
+      return updated.map((p, i) => ({ ...p, sortOrder: i }));
+    });
   };
 
   const isAtCapacity = photos.length >= MAX_PHOTOS;
@@ -106,7 +128,9 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end border-b pb-2 gap-2">
         <div>
           <h2 className="text-lg font-medium text-gray-900">Fotografías del producto</h2>
-          <p className="text-sm text-gray-500 mt-1">Sube hasta 8 imágenes en formato JPG, PNG o WebP (máx. 10 MB cada una).</p>
+          <p className="text-sm text-gray-500 mt-1">
+            Formatos permitidos: JPG, PNG y WebP. Máximo 10 MiB por imagen. Hasta 8 fotografías.
+          </p>
         </div>
         <div className="text-sm font-medium text-gray-600 bg-gray-100 px-2 py-1 rounded self-start sm:self-auto">
           {photos.length} / {MAX_PHOTOS}
@@ -114,28 +138,38 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
       </div>
 
       {/* Drag & Drop Zone */}
-      <div 
-        className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors 
-          ${isAtCapacity ? 'bg-gray-50 border-gray-200 opacity-60' : 'hover:bg-gray-50 hover:border-black cursor-pointer'}`}
+      <div
+        className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
+          isAtCapacity
+            ? "bg-gray-50 border-gray-200 opacity-60"
+            : "hover:bg-gray-50 hover:border-black cursor-pointer"
+        }`}
         onDragOver={isAtCapacity ? undefined : handleDragOver}
         onDrop={isAtCapacity ? undefined : handleDrop}
         onClick={() => !isAtCapacity && fileInputRef.current?.click()}
       >
         <div className="mx-auto w-12 h-12 text-gray-400 mb-3">
           <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.5}
+              d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+            />
           </svg>
         </div>
-        <p className="text-gray-900 font-medium">Arrastra imágenes aquí o haz clic para seleccionar</p>
+        <p className="text-gray-900 font-medium">
+          Arrastra imágenes aquí o haz clic para seleccionar
+        </p>
         <p className="text-sm text-gray-500 mt-1">Solo JPG, PNG o WebP</p>
-        <input 
-          type="file" 
-          ref={fileInputRef} 
-          className="hidden" 
-          accept="image/jpeg, image/png, image/webp" 
+        <input
+          type="file"
+          ref={fileInputRef}
+          className="hidden"
+          accept="image/jpeg, image/png, image/webp"
           multiple
           disabled={isAtCapacity}
-          onChange={handleFileSelect}
+          onChange={handleInputChange}
         />
       </div>
 
@@ -143,12 +177,12 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
       {photos.length > 0 ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mt-6">
           {photos.map((photo, index) => (
-            <ProductPhotoCard 
-              key={photo.id} 
-              photo={photo} 
+            <ProductPhotoCard
+              key={photo.id}
+              photo={photo}
               isFirst={index === 0}
               isLast={index === photos.length - 1}
-              onRemove={removePhoto}
+              onRemove={(id) => setDeleteTarget(id)}
               onMoveDown={movePhotoDown}
               onMoveUp={movePhotoUp}
             />
@@ -159,6 +193,34 @@ export function ProductPhotosSection({ initialPhotos = [] }: ProductPhotosSectio
           Aún no se han añadido fotografías.
         </div>
       )}
+
+      {/* Dialog: Confirm photo delete */}
+      <Modal
+        isOpen={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        title="Eliminar fotografía"
+        description="¿Estás seguro de que deseas eliminar esta fotografía del producto?"
+      >
+        <div className="space-y-4 text-sm text-gray-700">
+          <p>La fotografía será retirada de la vista. Esta acción no se puede deshacer.</p>
+          <div className="flex justify-end gap-3 pt-4 border-t">
+            <button
+              type="button"
+              onClick={() => setDeleteTarget(null)}
+              className="px-4 py-2 border rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-black"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={confirmRemovePhoto}
+              className="px-4 py-2 bg-red-600 text-white rounded font-medium hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2"
+            >
+              Eliminar fotografía
+            </button>
+          </div>
+        </div>
+      </Modal>
     </section>
   );
 }

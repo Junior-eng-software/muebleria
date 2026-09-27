@@ -13,15 +13,23 @@ export interface ProductGeneralData {
 interface ProductGeneralSectionProps {
   initialData?: ProductGeneralData;
   categories: CategoryBasicInfo[];
-  onCategoryChange?: (newCategoryId: string) => void;
+  selectedCategoryId: string;
+  onCategoryChange?: (newCategoryId: string, selectEl: HTMLSelectElement) => void;
 }
 
-export function ProductGeneralSection({ initialData, categories, onCategoryChange }: ProductGeneralSectionProps) {
+export function ProductGeneralSection({
+  initialData,
+  categories,
+  selectedCategoryId,
+  onCategoryChange,
+}: ProductGeneralSectionProps) {
   return (
     <section className="space-y-6">
       <div className="space-y-4">
         <div>
-          <label htmlFor="name" className="block text-sm font-medium text-gray-900 mb-1">Nombre del producto</label>
+          <label htmlFor="name" className="block text-sm font-medium text-gray-900 mb-1">
+            Nombre del producto
+          </label>
           <input
             id="name"
             name="name"
@@ -34,7 +42,9 @@ export function ProductGeneralSection({ initialData, categories, onCategoryChang
         </div>
 
         <div>
-          <label htmlFor="slug" className="block text-sm font-medium text-gray-900 mb-1">Slug</label>
+          <label htmlFor="slug" className="block text-sm font-medium text-gray-900 mb-1">
+            Slug
+          </label>
           <input
             id="slug"
             name="slug"
@@ -43,12 +53,16 @@ export function ProductGeneralSection({ initialData, categories, onCategoryChang
             className="w-full border rounded-md p-2 focus:ring-2 focus:ring-black outline-none font-mono text-sm"
             aria-describedby="slug-help slug-error"
           />
-          <p id="slug-help" className="text-gray-500 text-sm mt-1">Identificador único para la URL (ej. silla-madera-roble).</p>
+          <p id="slug-help" className="text-gray-500 text-sm mt-1">
+            Identificador único para la URL (ej. silla-madera-roble).
+          </p>
           <p id="slug-error" className="text-red-500 text-sm min-h-[1.25rem]"></p>
         </div>
 
         <div>
-          <label htmlFor="description" className="block text-sm font-medium text-gray-900 mb-1">Descripción</label>
+          <label htmlFor="description" className="block text-sm font-medium text-gray-900 mb-1">
+            Descripción
+          </label>
           <textarea
             id="description"
             name="description"
@@ -61,18 +75,24 @@ export function ProductGeneralSection({ initialData, categories, onCategoryChang
         </div>
 
         <div>
-          <label htmlFor="categoryId" className="block text-sm font-medium text-gray-900 mb-1">Categoría</label>
+          <label htmlFor="categoryId" className="block text-sm font-medium text-gray-900 mb-1">
+            Categoría
+          </label>
           <select
             id="categoryId"
             name="categoryId"
-            defaultValue={initialData?.categoryId || ""}
-            onChange={(e) => onCategoryChange?.(e.target.value)}
+            value={selectedCategoryId}
+            onChange={(e) => onCategoryChange?.(e.target.value, e.target)}
             className="w-full border rounded-md p-2 focus:ring-2 focus:ring-black outline-none bg-white"
             aria-describedby="category-error"
           >
-            <option value="" disabled>Seleccione una categoría</option>
-            {categories.map(cat => (
-              <option key={cat.id} value={cat.id}>{cat.name}</option>
+            <option value="" disabled>
+              Seleccione una categoría
+            </option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.name}
+              </option>
             ))}
           </select>
           <p id="category-error" className="text-red-500 text-sm min-h-[1.25rem] mt-1"></p>

@@ -29,6 +29,11 @@
 - El runtime del backend debe ejecutarse como usuario no root, recibir secretos solo mediante variables de entorno y aceptar `PORT`; no incluir User Secrets, certificados ni archivos `.env` locales en el contexto o la imagen.
 - No ejecutar migraciones, `Database.Migrate()`, `EnsureCreated()` ni `EnsureDeleted()` desde Dockerfile, ENTRYPOINT o startup. Las migraciones continúan siendo explícitas.
 
+## UX del panel admin
+
+- No descartar silenciosamente datos introducidos por el usuario; acciones con riesgo de pérdida requieren confirmación explícita.
+- Los mensajes de feedback deben ser contextuales y recuperables; evitar mensajes genéricos cuando existe información suficiente para explicar la situación.
+
 ## Configuración de Codex
 
 - Usar Low/Medium para scaffolding y configuración simple; Medium para CRUD, integraciones estándar y UI; High/Xhigh para seguridad, autenticación, migraciones, arquitectura o depuración compleja.
