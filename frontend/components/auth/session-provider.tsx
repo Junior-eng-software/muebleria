@@ -1,10 +1,23 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 
-import { ApiError, getCurrentSession, logout as logoutRequest, type Session } from "../../lib/api";
+import {
+  ApiError,
+  getCurrentSession,
+  logout as logoutRequest,
+  type Session,
+} from "../../lib/api";
 
-type SessionStatus = "loading" | "authenticated" | "unauthenticated" | "forbidden";
+type SessionStatus =
+  "loading" | "authenticated" | "unauthenticated" | "forbidden";
 
 type AuthContextValue = {
   session?: Session;
@@ -28,7 +41,11 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       return currentSession;
     } catch (error) {
       setSession(undefined);
-      setStatus(error instanceof ApiError && error.status === 403 ? "forbidden" : "unauthenticated");
+      setStatus(
+        error instanceof ApiError && error.status === 403
+          ? "forbidden"
+          : "unauthenticated",
+      );
       return undefined;
     }
   }
@@ -55,9 +72,9 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       setAuthenticatedSession: (authenticatedSession: Session) => {
         setSession(authenticatedSession);
         setStatus("authenticated");
-      }
+      },
     }),
-    [session, status]
+    [session, status],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

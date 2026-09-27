@@ -7,7 +7,8 @@ import { getHealth } from "../../lib/api";
 type ConnectionState = "checking" | "connected" | "unavailable";
 
 export default function PublicHomePage() {
-  const [connectionState, setConnectionState] = useState<ConnectionState>("checking");
+  const [connectionState, setConnectionState] =
+    useState<ConnectionState>("checking");
   const [healthStatus, setHealthStatus] = useState<string>();
 
   useEffect(() => {

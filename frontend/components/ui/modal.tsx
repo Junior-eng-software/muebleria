@@ -8,7 +8,13 @@ interface ModalProps {
   children: ReactNode;
 }
 
-export function Modal({ isOpen, onClose, title, description, children }: ModalProps) {
+export function Modal({
+  isOpen,
+  onClose,
+  title,
+  description,
+  children,
+}: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -35,14 +41,20 @@ export function Modal({ isOpen, onClose, title, description, children }: ModalPr
   return (
     <dialog
       ref={dialogRef}
-      className="backdrop:bg-black/50 p-6 rounded-lg shadow-lg border border-gray-200 w-full max-w-md open:animate-in open:fade-in-90"
+      className="open:animate-in open:fade-in-90 w-full max-w-md rounded-lg border border-gray-200 p-6 shadow-lg backdrop:bg-black/50"
       aria-labelledby="modal-title"
       aria-describedby={description ? "modal-description" : undefined}
     >
       <div className="space-y-4">
         <div>
-          <h2 id="modal-title" className="text-lg font-semibold">{title}</h2>
-          {description && <p id="modal-description" className="text-sm text-gray-500 mt-1">{description}</p>}
+          <h2 id="modal-title" className="text-lg font-semibold">
+            {title}
+          </h2>
+          {description && (
+            <p id="modal-description" className="mt-1 text-sm text-gray-500">
+              {description}
+            </p>
+          )}
         </div>
         {children}
       </div>
