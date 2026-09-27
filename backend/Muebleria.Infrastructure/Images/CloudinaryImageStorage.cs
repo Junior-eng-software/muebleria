@@ -19,7 +19,7 @@ public sealed class CloudinaryImageStorage(
         var cloudinary = CreateClient();
         var timestamp = timeProvider.GetUtcNow().ToUnixTimeSeconds();
         var publicId = $"{ProductPrefix(productId)}{Guid.NewGuid():N}";
-        var signature = cloudinary.Api.SignParameters(new Dictionary<string, object>
+        var signature = cloudinary.Api.SignParameters(new SortedDictionary<string, object>(StringComparer.Ordinal)
         {
             ["timestamp"] = timestamp,
             ["public_id"] = publicId,
