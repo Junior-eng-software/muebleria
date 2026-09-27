@@ -1,8 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import ProductsPage from "./page";
+import { ToastProvider } from "../../../../components/ui/toast";
 
 vi.mock("../../../../components/ui/modal", () => ({
   Modal: ({
@@ -17,7 +17,7 @@ vi.mock("../../../../components/ui/modal", () => ({
     children: React.ReactNode;
   }) =>
     isOpen ? (
-      <div role="dialog">
+      <div role="dialog" aria-label={title}>
         <h2>{title}</h2>
         {description && <p>{description}</p>}
         {children}
@@ -25,63 +25,96 @@ vi.mock("../../../../components/ui/modal", () => ({
     ) : null,
 }));
 
-import { ToastProvider } from "../../../../components/ui/toast";
+const listProducts = vi.fn();
+const listCategories = vi.fn();
+const deleteProduct = vi.fn();
+vi.mock("../../../../lib/admin/products", () => ({
+  listProducts: (...args: unknown[]) => listProducts(...args),
+  deleteProduct: (...args: unknown[]) => deleteProduct(...args),
+}));
+vi.mock("../../../../lib/admin/categories", () => ({
+  listCategories: (...args: unknown[]) => listCategories(...args),
+}));
 
-describe("ProductsPage (Presentational)", () => {
+const product = {
+  id: "11111111-1111-4111-8111-111111111111",
+  categoryId: "22222222-2222-4222-8222-222222222222",
+  name: "Mesa",
+  slug: "mesa",
+  description: "",
+  attributes: {},
+};
+
+function renderPage() {
+  return render(
+    <ToastProvider>
+      <ProductsPage />
+    </ToastProvider>,
+  );
+}
+
+describe("ProductsPage with real BFF clients", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    listCategories.mockResolvedValue([
+      {
+        id: product.categoryId,
+        name: "Comedor",
+        slug: "comedor",
+        attributes: [],
+      },
+    ]);
+    listProducts.mockResolvedValue([product]);
+    deleteProduct.mockResolvedValue(undefined);
   });
 
-  it("renders the product list with edit links using product id", () => {
-    render(
-      <ToastProvider>
-        <ProductsPage />
-      </ToastProvider>
+  it("shows loading, then Product data and id-based edit links", async () => {
+    let complete: (value: unknown[]) => void = () => {};
+    listProducts.mockReturnValue(
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
     );
-    expect(
-      screen.getAllByText("Silla de comedor de roble").length,
-    ).toBeGreaterThan(0);
+    renderPage();
+    expect(document.querySelector(".animate-pulse")).toBeInTheDocument();
+    complete([product]);
+    expect(await screen.findAllByText("Mesa")).toHaveLength(2);
     expect(screen.getAllByText("Comedor").length).toBeGreaterThan(0);
-
-    // Desktop edit links should use product.id, not slug
-    const editLinks = screen.getAllByRole("link", { name: "Editar" });
-    expect(editLinks[0]).toHaveAttribute("href", "/admin/products/1");
+    expect(screen.getAllByRole("link", { name: "Editar" })[0]).toHaveAttribute(
+      "href",
+      `/admin/products/${product.id}`,
+    );
   });
 
-  it("opens delete dialog and shows contextual confirmation", async () => {
-    const user = userEvent.setup();
-    render(
-      <ToastProvider>
-        <ProductsPage />
-      </ToastProvider>
-    );
-
-    const deleteBtns = screen.getAllByRole("button", { name: "Eliminar" });
-    await user.click(deleteBtns[0]);
-
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toBeInTheDocument();
+  it("shows empty and error states", async () => {
+    listProducts.mockResolvedValue([]);
+    const empty = renderPage();
+    expect(await screen.findByText("No hay productos")).toBeInTheDocument();
+    empty.unmount();
+    listProducts.mockRejectedValue(new Error("offline"));
+    renderPage();
     expect(
-      screen.getByText(/¿Estás seguro de que deseas eliminar el producto/),
+      await screen.findByText("Error al cargar productos"),
     ).toBeInTheDocument();
   });
 
-  it("shows success toast after deleting a product", async () => {
+  it("deletes only after confirmation, then removes the row", async () => {
     const user = userEvent.setup();
-    render(
-      <ToastProvider>
-        <ProductsPage />
-      </ToastProvider>
-    );
-
-    const deleteBtns = screen.getAllByRole("button", { name: "Eliminar" });
-    await user.click(deleteBtns[0]);
+    renderPage();
+    await screen.findAllByText("Mesa");
+    await user.click(screen.getAllByRole("button", { name: "Eliminar" })[0]);
+    const dialog = screen.getByRole("dialog");
+    expect(
+      within(dialog).getByText(/no se eliminarán los datos físicamente/i),
+    ).toBeInTheDocument();
+    expect(deleteProduct).not.toHaveBeenCalled();
     await user.click(
-      screen.getByRole("button", { name: "Sí, eliminar producto" }),
+      within(dialog).getByRole("button", { name: "Sí, eliminar producto" }),
     );
-
+    expect(deleteProduct).toHaveBeenCalledWith(product.id);
     expect(
       await screen.findByText(/retirado del catálogo/),
     ).toBeInTheDocument();
+    expect(screen.getByText("No hay productos")).toBeInTheDocument();
   });
 });

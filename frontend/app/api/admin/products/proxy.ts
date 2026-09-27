@@ -61,8 +61,12 @@ export async function proxyProductRequest(
   pathSegments: readonly string[] = [],
   jsonBodyKind?: JsonBodyKind,
 ) {
-  if (request.method === "DELETE" && request.body !== null) {
-    return noStoreError(415, "BODY_NOT_ALLOWED");
+  if (request.method === "DELETE") {
+    const body = await request.clone().arrayBuffer();
+
+    if (body.byteLength > 0) {
+      return noStoreError(415, "BODY_NOT_ALLOWED");
+    }
   }
 
   if (request.method === "POST" || request.method === "PUT") {

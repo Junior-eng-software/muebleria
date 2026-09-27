@@ -1,181 +1,294 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
+import {
+  deleteProductPhoto,
+  getUploadSignature,
+  registerProductPhoto,
+} from "../../../lib/admin/products";
+import { productRequestMessage } from "../../../lib/admin/product-errors";
+import { uploadToCloudinary } from "../../../lib/admin/upload-product-photo";
 import { ProductPhotoData, ProductPhotoCard } from "./product-photo-card";
 import { Modal } from "../../ui/modal";
 import { useToast } from "../../ui/toast";
 
 export interface ProductPhotosSectionProps {
   initialPhotos?: ProductPhotoData[];
+  productId?: string;
+  onLocalChange?: () => void;
+}
+
+export interface ProductPhotosHandle {
+  hasPending: () => boolean;
+  uploadPending: (
+    productId: string,
+  ) => Promise<{ total: number; failed: number }>;
 }
 
 export type ValidationResult =
   { valid: true } | { valid: false; reason: "unsupported-type" | "too-large" };
 
 export function validateProductPhotoFile(file: File): ValidationResult {
-  const allowedMimes = ["image/jpeg", "image/png", "image/webp"];
-  if (!allowedMimes.includes(file.type)) {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
     return { valid: false, reason: "unsupported-type" };
   }
-
-  const maxSize = 10 * 1024 * 1024; // 10 MiB
-  if (file.size > maxSize) {
+  if (file.size > 10 * 1024 * 1024)
     return { valid: false, reason: "too-large" };
-  }
-
   return { valid: true };
 }
 
-/** Track which IDs were created by createObjectURL so we only revoke those */
-function isLocalObjectUrl(url: string): boolean {
-  return url.startsWith("blob:");
-}
+let nextLocalPhotoId = 0;
 
-export function ProductPhotosSection({
-  initialPhotos = [],
-}: ProductPhotosSectionProps) {
+export const ProductPhotosSection = forwardRef<
+  ProductPhotosHandle,
+  ProductPhotosSectionProps
+>(function ProductPhotosSection(
+  { initialPhotos = [], productId, onLocalChange },
+  ref,
+) {
   const [photos, setPhotos] = useState<ProductPhotoData[]>(initialPhotos);
+  const photosRef = useRef(photos);
+  const objectUrls = useRef(new Set<string>());
+  const activeIds = useRef(new Set<string>());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
   const { show } = useToast();
-  const MAX_PHOTOS = 8;
 
-  // --- ObjectURL cleanup on unmount ---
+  const changePhotos = useCallback(
+    (change: (current: ProductPhotoData[]) => ProductPhotoData[]) => {
+      const next = change(photosRef.current);
+      photosRef.current = next;
+      setPhotos(next);
+    },
+    [],
+  );
+  const patchPhoto = useCallback(
+    (id: string, patch: Partial<ProductPhotoData>) => {
+      changePhotos((current) =>
+        current.map((photo) =>
+          photo.id === id ? { ...photo, ...patch } : photo,
+        ),
+      );
+    },
+    [changePhotos],
+  );
+
   useEffect(() => {
+    const urls = objectUrls.current;
     return () => {
-      // On unmount, revoke any remaining local ObjectURLs
-      photos.forEach((p) => {
-        if (isLocalObjectUrl(p.secureUrl)) {
-          URL.revokeObjectURL(p.secureUrl);
-        }
-      });
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup only on unmount
   }, []);
+
+  const uploadOne = useCallback(
+    async (id: string, targetProductId: string): Promise<boolean> => {
+      if (activeIds.current.has(id)) return false;
+      const current = photosRef.current.find((photo) => photo.id === id);
+      if (!current || current.persisted || !current.file) return false;
+      activeIds.current.add(id);
+      try {
+        let registration = current.registration;
+        if (!registration) {
+          patchPhoto(id, { state: "uploading", errorMessage: undefined });
+          const authorization = await getUploadSignature(targetProductId, {
+            contentType: current.file.type,
+            sizeBytes: current.file.size,
+            fileName: current.file.name,
+          });
+          registration = await uploadToCloudinary(
+            current.file,
+            authorization,
+            current.partLabel?.trim() || null,
+            current.sortOrder,
+          );
+          // Retain metadata before registration so a retry never blindly uploads again.
+          patchPhoto(id, { registration, state: "registering" });
+        } else {
+          patchPhoto(id, { state: "registering", errorMessage: undefined });
+        }
+        const saved = await registerProductPhoto(targetProductId, registration);
+        if (objectUrls.current.delete(current.secureUrl))
+          URL.revokeObjectURL(current.secureUrl);
+        changePhotos((items) =>
+          items.map((photo) =>
+            photo.id === id
+              ? {
+                  id: saved.id,
+                  secureUrl: saved.secureUrl,
+                  partLabel: saved.partLabel,
+                  sortOrder: saved.sortOrder,
+                  state: "success" as const,
+                  persisted: true,
+                }
+              : photo,
+          ),
+        );
+        show("success", "Fotografía registrada correctamente.");
+        return true;
+      } catch (error) {
+        const message =
+          error instanceof Error && !("status" in error)
+            ? error.message
+            : productRequestMessage(error);
+        patchPhoto(id, { state: "error", errorMessage: message });
+        show("error", message);
+        return false;
+      } finally {
+        activeIds.current.delete(id);
+      }
+    },
+    [changePhotos, patchPhoto, show],
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      hasPending: () =>
+        photosRef.current.some(
+          (photo) => !photo.persisted && Boolean(photo.file),
+        ),
+      uploadPending: async (targetProductId) => {
+        const pending = photosRef.current.filter(
+          (photo) => !photo.persisted && Boolean(photo.file),
+        );
+        let failed = 0;
+        for (const photo of pending) {
+          if (!(await uploadOne(photo.id, targetProductId))) failed++;
+        }
+        return { total: pending.length, failed };
+      },
+    }),
+    [uploadOne],
+  );
 
   const handleFileSelect = useCallback(
     (files: FileList) => {
       if (files.length === 0) return;
-
-      const newPhotos: ProductPhotoData[] = [];
-      let currentCount = photos.length;
-      let limitReachedShown = false;
-
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-
-        if (currentCount >= MAX_PHOTOS) {
-          if (!limitReachedShown) {
+      const accepted: ProductPhotoData[] = [];
+      let count = photosRef.current.length;
+      let limitShown = false;
+      for (const file of Array.from(files)) {
+        if (count >= 8) {
+          if (!limitShown)
             show(
               "info",
               "Has alcanzado el máximo de 8 fotografías. Elimina una para poder agregar otra.",
             );
-            limitReachedShown = true;
-          }
-          break; // Stop processing further files, do NOT create ObjectURLs
+          limitShown = true;
+          break;
         }
-
         const validation = validateProductPhotoFile(file);
         if (!validation.valid) {
-          if (validation.reason === "unsupported-type") {
-            show(
-              "error",
-              "Formato no permitido. Usa imágenes JPG, PNG o WebP.",
-            );
-          } else if (validation.reason === "too-large") {
-            show("error", `La imagen supera el máximo de 10 MiB.`);
-          }
-          continue; // Skip invalid file
+          show(
+            "error",
+            validation.reason === "unsupported-type"
+              ? "Formato no permitido. Usa imágenes JPG, PNG o WebP."
+              : "La imagen supera el máximo de 10 MiB.",
+          );
+          continue;
         }
-
-        // Valid file: create ObjectURL and add
-        newPhotos.push({
-          id: `mock-id-${Date.now()}-${i}`,
-          secureUrl: URL.createObjectURL(file),
-          sortOrder: currentCount,
-          state: "uploading" as const,
-        });
-        currentCount++;
-      }
-
-      if (newPhotos.length > 0) {
-        setPhotos((prev) => [...prev, ...newPhotos]);
-
-        // Simulate finish upload after 1.5s
-        newPhotos.forEach((photo) => {
-          setTimeout(() => {
-            setPhotos((current) =>
-              current.map((p) =>
-                p.id === photo.id ? { ...p, state: "success" as const } : p,
-              ),
-            );
-          }, 1500);
+        const url = URL.createObjectURL(file);
+        objectUrls.current.add(url);
+        accepted.push({
+          id: `local-${++nextLocalPhotoId}`,
+          secureUrl: url,
+          partLabel: "",
+          sortOrder: count++,
+          state: "pending",
+          file,
         });
       }
-
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
+      if (accepted.length) {
+        changePhotos((current) => [...current, ...accepted]);
+        onLocalChange?.();
       }
+      if (fileInputRef.current) fileInputRef.current.value = "";
     },
-    [photos.length, show],
+    [changePhotos, onLocalChange, show],
   );
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) handleFileSelect(e.target.files);
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      handleFileSelect(e.dataTransfer.files);
+  const removePhoto = async () => {
+    if (!deleteTarget || isDeleting) return;
+    const target = photosRef.current.find((photo) => photo.id === deleteTarget);
+    if (!target || activeIds.current.has(target.id)) return;
+    setIsDeleting(true);
+    setDeleteError(undefined);
+    try {
+      if (target.persisted) {
+        if (!productId)
+          throw new Error("Guarda el producto antes de retirar la fotografía.");
+        await deleteProductPhoto(productId, target.id);
+      } else {
+        if (objectUrls.current.delete(target.secureUrl))
+          URL.revokeObjectURL(target.secureUrl);
+        onLocalChange?.();
+      }
+      changePhotos((current) =>
+        current
+          .filter((photo) => photo.id !== target.id)
+          .map((photo, index) =>
+            photo.persisted ? photo : { ...photo, sortOrder: index },
+          ),
+      );
+      setDeleteTarget(null);
+      if (target.persisted)
+        show("success", "Fotografía retirada del producto.");
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error && !("status" in error)
+          ? error.message
+          : productRequestMessage(error),
+      );
+    } finally {
+      setIsDeleting(false);
     }
   };
 
-  const confirmRemovePhoto = () => {
-    if (!deleteTarget) return;
-    setPhotos((prev) => {
-      const removed = prev.find((p) => p.id === deleteTarget);
-      if (removed && isLocalObjectUrl(removed.secureUrl)) {
-        URL.revokeObjectURL(removed.secureUrl);
-      }
-      const filtered = prev.filter((p) => p.id !== deleteTarget);
-      return filtered.map((p, index) => ({ ...p, sortOrder: index }));
+    const movePhoto = (id: string, direction: -1 | 1) => {
+      const current = photosRef.current;
+      const position = current.findIndex((photo) => photo.id === id);
+      const adjacent = position + direction;
+      if (
+        position < 0 || adjacent < 0 || adjacent >= current.length ||
+        current[position].persisted || current[adjacent].persisted
+      ) return;
+      changePhotos((current) => {
+      const index = current.findIndex((photo) => photo.id === id);
+      const other = index + direction;
+      if (
+        index < 0 ||
+        other < 0 ||
+        other >= current.length ||
+        current[index].persisted ||
+        current[other].persisted
+      )
+        return current;
+      const next = [...current];
+      [next[index], next[other]] = [next[other], next[index]];
+      return next.map((photo, position) =>
+        photo.persisted
+          ? photo
+          : {
+              ...photo,
+              sortOrder: position,
+              registration: photo.registration
+                ? { ...photo.registration, sortOrder: position }
+                : undefined,
+            },
+      );
     });
-    setDeleteTarget(null);
+    onLocalChange?.();
   };
 
-  const movePhotoDown = (id: string) => {
-    setPhotos((prev) => {
-      const index = prev.findIndex((p) => p.id === id);
-      if (index <= 0) return prev;
-      const updated = [...prev];
-      [updated[index - 1], updated[index]] = [
-        updated[index],
-        updated[index - 1],
-      ];
-      return updated.map((p, i) => ({ ...p, sortOrder: i }));
-    });
-  };
-
-  const movePhotoUp = (id: string) => {
-    setPhotos((prev) => {
-      const index = prev.findIndex((p) => p.id === id);
-      if (index < 0 || index >= prev.length - 1) return prev;
-      const updated = [...prev];
-      [updated[index], updated[index + 1]] = [
-        updated[index + 1],
-        updated[index],
-      ];
-      return updated.map((p, i) => ({ ...p, sortOrder: i }));
-    });
-  };
-
-  const isAtCapacity = photos.length >= MAX_PHOTOS;
-
+  const isAtCapacity = photos.length >= 8;
   return (
     <section className="space-y-4">
       <div className="flex flex-col gap-2 border-b pb-2 sm:flex-row sm:items-end sm:justify-between">
@@ -189,19 +302,28 @@ export function ProductPhotosSection({
           </p>
         </div>
         <div className="self-start rounded bg-gray-100 px-2 py-1 text-sm font-medium text-gray-600 sm:self-auto">
-          {photos.length} / {MAX_PHOTOS}
+          {photos.length} / 8
         </div>
       </div>
-
-      {/* Drag & Drop Zone */}
       <div
-        className={`rounded-lg border-2 border-dashed p-8 text-center transition-colors ${
+        className={`rounded-lg border-2 border-dashed p-8 text-center transition-colors ${isAtCapacity ? "border-gray-200 bg-gray-50 opacity-60" : "cursor-pointer hover:border-black hover:bg-gray-50"}`}
+        onDragOver={
           isAtCapacity
-            ? "border-gray-200 bg-gray-50 opacity-60"
-            : "cursor-pointer hover:border-black hover:bg-gray-50"
-        }`}
-        onDragOver={isAtCapacity ? undefined : handleDragOver}
-        onDrop={isAtCapacity ? undefined : handleDrop}
+            ? undefined
+            : (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+        }
+        onDrop={
+          isAtCapacity
+            ? undefined
+            : (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                handleFileSelect(event.dataTransfer.files);
+              }
+        }
         onClick={() => !isAtCapacity && fileInputRef.current?.click()}
       >
         <div className="mx-auto mb-3 h-12 w-12 text-gray-400">
@@ -225,22 +347,38 @@ export function ProductPhotosSection({
           accept="image/jpeg,image/png,image/webp"
           multiple
           disabled={isAtCapacity}
-          onChange={handleInputChange}
+          onChange={(event) => {
+            if (event.target.files) handleFileSelect(event.target.files);
+          }}
         />
       </div>
-
-      {/* Grid of photos */}
-      {photos.length > 0 ? (
+      {photos.length ? (
         <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-          {photos.map((photo, index) => (
-            <ProductPhotoCard
-              key={photo.id}
-              photo={photo}
-              isFirst={index === 0}
-              isLast={index === photos.length - 1}
-              onRemove={(id) => setDeleteTarget(id)}
-              onMoveDown={movePhotoDown}
-              onMoveUp={movePhotoUp}
+            {photos.map((photo, index) => (
+              <ProductPhotoCard
+                key={photo.id}
+                photo={photo}
+                isFirst={index === 0 || Boolean(photos[index - 1]?.persisted)}
+                isLast={index === photos.length - 1 || Boolean(photos[index + 1]?.persisted)}
+              onRemove={setDeleteTarget}
+              onMoveDown={(id) => movePhoto(id, -1)}
+              onMoveUp={(id) => movePhoto(id, 1)}
+              onRetry={
+                photo.state === "error" && productId
+                  ? (id) => {
+                      void uploadOne(id, productId);
+                    }
+                  : undefined
+              }
+              onPartLabelChange={(id, value) => {
+                patchPhoto(id, {
+                  partLabel: value,
+                  registration: photo.registration
+                    ? { ...photo.registration, partLabel: value.trim() || null }
+                    : undefined,
+                });
+                onLocalChange?.();
+              }}
             />
           ))}
         </div>
@@ -249,11 +387,11 @@ export function ProductPhotosSection({
           Aún no se han añadido fotografías.
         </div>
       )}
-
-      {/* Dialog: Confirm photo delete */}
       <Modal
         isOpen={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => {
+          if (!isDeleting) setDeleteTarget(null);
+        }}
         title="Eliminar fotografía"
         description="¿Estás seguro de que deseas eliminar esta fotografía del producto?"
       >
@@ -262,24 +400,33 @@ export function ProductPhotosSection({
             La fotografía será retirada de la vista. Esta acción no se puede
             deshacer.
           </p>
+          {deleteError && (
+            <p role="alert" className="text-red-600">
+              {deleteError}
+            </p>
+          )}
           <div className="flex justify-end gap-3 border-t pt-4">
             <button
               type="button"
               onClick={() => setDeleteTarget(null)}
-              className="rounded border px-4 py-2 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-black"
+              disabled={isDeleting}
+              className="rounded border px-4 py-2 hover:bg-gray-50"
             >
               Cancelar
             </button>
             <button
               type="button"
-              onClick={confirmRemovePhoto}
-              className="rounded bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2"
+              onClick={() => {
+                void removePhoto();
+              }}
+              disabled={isDeleting}
+              className="rounded bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700 disabled:opacity-50"
             >
-              Eliminar fotografía
+              {isDeleting ? "Eliminando..." : "Eliminar fotografía"}
             </button>
           </div>
         </div>
       </Modal>
     </section>
   );
-}
+});

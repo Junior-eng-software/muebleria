@@ -1,12 +1,18 @@
-export type PhotoState = "ready" | "uploading" | "success" | "error";
+import type { RegisterProductPhotoRequest } from "../../../lib/admin/products";
+
+export type PhotoState =
+  "pending" | "ready" | "uploading" | "registering" | "success" | "error";
 
 export interface ProductPhotoData {
   id: string; // temp id for new uploads or real id
   secureUrl: string; // or local object URL for preview
-  partLabel?: string;
+  partLabel?: string | null;
   sortOrder: number;
   state: PhotoState;
   errorMessage?: string;
+  file?: File;
+  registration?: RegisterProductPhotoRequest;
+  persisted?: boolean;
 }
 
 interface ProductPhotoCardProps {
@@ -15,6 +21,7 @@ interface ProductPhotoCardProps {
   onMoveUp?: (id: string) => void;
   onMoveDown?: (id: string) => void;
   onRetry?: (id: string) => void;
+  onPartLabelChange?: (id: string, value: string) => void;
   isFirst: boolean;
   isLast: boolean;
 }
@@ -25,6 +32,7 @@ export function ProductPhotoCard({
   onMoveUp,
   onMoveDown,
   onRetry,
+  onPartLabelChange,
   isFirst,
   isLast,
 }: ProductPhotoCardProps) {
@@ -40,10 +48,12 @@ export function ProductPhotoCard({
         />
 
         {/* Overlays for different states */}
-        {photo.state === "uploading" && (
+        {(photo.state === "uploading" || photo.state === "registering") && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/70 p-4 text-center">
             <div className="mb-2 h-8 w-8 animate-spin rounded-full border-4 border-gray-200 border-t-black"></div>
-            <span className="text-sm font-medium">Subiendo...</span>
+            <span className="text-sm font-medium">
+              {photo.state === "registering" ? "Registrando..." : "Subiendo..."}
+            </span>
           </div>
         )}
 
@@ -79,7 +89,7 @@ export function ProductPhotoCard({
           </div>
         )}
 
-        {photo.state === "success" && (
+        {(photo.state === "success" || photo.state === "ready") && (
           <div
             className="absolute left-2 top-2 rounded-full bg-green-500 p-1 text-white shadow-sm"
             role="status"
@@ -103,11 +113,11 @@ export function ProductPhotoCard({
         )}
 
         {/* Action buttons (always visible on mobile, hover/focus on desktop) */}
-        {photo.state !== "uploading" && (
+        {photo.state !== "uploading" && photo.state !== "registering" && (
           <button
             type="button"
             onClick={() => onRemove(photo.id)}
-            className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-red-600 shadow-sm transition-opacity hover:bg-white focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-red-600 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+            className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-red-600 shadow-sm transition-opacity hover:bg-white focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-red-600 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100"
             aria-label="Eliminar fotografía"
           >
             <svg
@@ -134,11 +144,16 @@ export function ProductPhotoCard({
           <span className="text-xs font-medium text-gray-500">
             Orden: {photo.sortOrder}
           </span>
-          <div className="flex gap-1">
+          {!photo.persisted && (
+            <div className="flex gap-1">
             <button
               type="button"
               onClick={() => onMoveDown?.(photo.id)}
-              disabled={isFirst || photo.state === "uploading"}
+              disabled={
+                isFirst ||
+                photo.state === "uploading" ||
+                photo.state === "registering"
+              }
               className="rounded bg-gray-100 p-1 text-gray-600 hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-30"
               aria-label="Mover a la izquierda / menor orden"
             >
@@ -160,7 +175,11 @@ export function ProductPhotoCard({
             <button
               type="button"
               onClick={() => onMoveUp?.(photo.id)}
-              disabled={isLast || photo.state === "uploading"}
+              disabled={
+                isLast ||
+                photo.state === "uploading" ||
+                photo.state === "registering"
+              }
               className="rounded bg-gray-100 p-1 text-gray-600 hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-30"
               aria-label="Mover a la derecha / mayor orden"
             >
@@ -179,22 +198,40 @@ export function ProductPhotoCard({
                 />
               </svg>
             </button>
-          </div>
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-col">
-          <label className="mb-1 text-xs text-gray-500" htmlFor={`partLabel-${photo.id}`}>
-            Parte (opcional)
-          </label>
-          <input
-            id={`partLabel-${photo.id}`}
-            type="text"
-            placeholder="Ej. Frontal"
-            defaultValue={photo.partLabel}
-            disabled={photo.state === "uploading" || photo.state === "error"}
-            className="w-full border-b border-gray-200 bg-transparent p-1 text-sm outline-none focus:border-black"
-          />
-        </div>
+        {photo.persisted ? (
+          <div className="flex flex-col">
+            <span className="mb-1 text-xs text-gray-500">Parte</span>
+            <span className="text-sm text-gray-900">
+              {photo.partLabel?.trim() || "Sin especificar"}
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-col">
+            <label
+              className="mb-1 text-xs text-gray-500"
+              htmlFor={`partLabel-${photo.id}`}
+            >
+              Parte (opcional)
+            </label>
+            <input
+              id={`partLabel-${photo.id}`}
+              type="text"
+              placeholder="Ej. Frontal"
+              value={photo.partLabel ?? ""}
+              onChange={(event) =>
+                onPartLabelChange?.(photo.id, event.target.value)
+              }
+              disabled={
+                photo.state === "uploading" || photo.state === "registering"
+              }
+              className="w-full border-b border-gray-200 bg-transparent p-1 text-sm outline-none focus:border-black"
+            />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -166,6 +166,16 @@ describe("product and photo administration BFF", () => {
       }),
     );
     expect(allowed.headers.get("x-middleware-next")).toBe("1");
+    const allowedDelete = await middleware(
+      new NextRequest(`${base}/${productId}/photos/photo-id`, {
+        method: "DELETE",
+        headers: {
+          cookie: `muebleria_access=access; ${CSRF_COOKIE_NAME}=${token}`,
+          [CSRF_HEADER_NAME]: token,
+        },
+      }),
+    );
+    expect(allowedDelete.headers.get("x-middleware-next")).toBe("1");
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -236,6 +246,38 @@ describe("product and photo administration BFF", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("accepts a Fetch DELETE stream with zero bytes and forwards no body", async () => {
+    const emptyDelete = new Request(`${base}/${productId}/photos/photo-id`, {
+      method: "DELETE",
+      headers: { cookie: "muebleria_access=access" },
+      body: "",
+    });
+    expect(emptyDelete.body).not.toBeNull();
+    expect((await emptyDelete.clone().arrayBuffer()).byteLength).toBe(0);
+    vi.mocked(fetch).mockResolvedValueOnce(reply(204));
+
+    const response = await deletePhoto(emptyDelete, photoContext);
+
+    expect(response.status).toBe(204);
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0].init.body).toBeUndefined();
+    expect(new Request(sent()[0].url, sent()[0].init).headers.has("content-type")).toBe(false);
+  });
+
+  it("rejects a Fetch DELETE stream with real bytes before contacting backend", async () => {
+    const nonemptyDelete = new Request(`${base}/${productId}/photos/photo-id`, {
+      method: "DELETE",
+      body: "unexpected payload",
+    });
+    expect(nonemptyDelete.body).not.toBeNull();
+
+    const response = await deletePhoto(nonemptyDelete, photoContext);
+
+    expect(response.status).toBe(415);
+    expect(await response.json()).toEqual({ error: { code: "BODY_NOT_ALLOWED" } });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("passes photo registration metadata unchanged and preserves 201, 200, 400, 409 and 503", async () => {
     const metadata = {
       publicId: "products/p1",
@@ -285,5 +327,26 @@ describe("product and photo administration BFF", () => {
       "http://localhost:5223/api/v1/admin/products/product-id/photos",
       "http://localhost:5223/api/v1/admin/products/product-id/photos/photo-id",
     ]);
+    const forwardedDelete = sent()[1].init;
+    expect(forwardedDelete.body).toBeUndefined();
+    expect(new Headers(forwardedDelete.headers).has("content-type")).toBe(false);
+    expect(new Request(sent()[1].url, forwardedDelete).headers.has("content-type")).toBe(false);
+    expect(new Headers(forwardedDelete.headers).get("cookie")).toBe(
+      "muebleria_access=access",
+    );
+    expect(sent()).toHaveLength(2);
+  });
+
+  it.each([404, 409])("preserves photo delete %i from the backend", async (status) => {
+    vi.mocked(fetch).mockResolvedValueOnce(reply(status, { error: "not available" }));
+    const response = await deletePhoto(
+      request(`/${productId}/photos/photo-id`, "DELETE"),
+      photoContext,
+    );
+    expect(response.status).toBe(status);
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0].url).toBe(
+      "http://localhost:5223/api/v1/admin/products/product-id/photos/photo-id",
+    );
   });
 });

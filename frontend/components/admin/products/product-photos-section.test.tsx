@@ -1,12 +1,18 @@
-import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
+import { createRef } from "react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   ProductPhotosSection,
+  type ProductPhotosHandle,
   validateProductPhotoFile,
 } from "./product-photos-section";
-import { ProductPhotoData } from "./product-photo-card";
 import { ToastProvider } from "../../ui/toast";
 
 vi.mock("../../ui/modal", () => ({
@@ -30,276 +36,252 @@ vi.mock("../../ui/modal", () => ({
     ) : null,
 }));
 
-// Mock URL.createObjectURL / revokeObjectURL
-const revokedUrls: string[] = [];
-const originalCreateObjectURL = globalThis.URL.createObjectURL;
-const originalRevokeObjectURL = globalThis.URL.revokeObjectURL;
+const getUploadSignature = vi.fn();
+const registerProductPhoto = vi.fn();
+const deleteProductPhoto = vi.fn();
+const uploadToCloudinary = vi.fn();
+vi.mock("../../../lib/admin/products", () => ({
+  getUploadSignature: (...args: unknown[]) => getUploadSignature(...args),
+  registerProductPhoto: (...args: unknown[]) => registerProductPhoto(...args),
+  deleteProductPhoto: (...args: unknown[]) => deleteProductPhoto(...args),
+}));
+vi.mock("../../../lib/admin/upload-product-photo", () => ({
+  uploadToCloudinary: (...args: unknown[]) => uploadToCloudinary(...args),
+}));
 
-beforeEach(() => {
-  revokedUrls.length = 0;
-  globalThis.URL.createObjectURL = vi.fn(
-    () => "blob:mock-url-" + Math.random(),
-  );
-  globalThis.URL.revokeObjectURL = vi.fn((url: string) => {
-    revokedUrls.push(url);
-  });
-});
-
-const renderWithToast = (ui: React.ReactElement) => {
-  return render(<ToastProvider>{ui}</ToastProvider>);
+const productId = "11111111-1111-4111-8111-111111111111";
+const metadata = {
+  publicId: "muebleria/products/one/asset",
+  secureUrl: "https://res.cloudinary.com/demo/image/upload/asset.png",
+  version: 1,
+  signature: "response-signature",
+  partLabel: null,
+  sortOrder: 0,
+};
+const persisted = {
+  id: "22222222-2222-4222-8222-222222222222",
+  secureUrl: metadata.secureUrl,
+  partLabel: "Frontal",
+  sortOrder: 0,
+  state: "ready" as const,
+  persisted: true,
 };
 
-describe("validateProductPhotoFile", () => {
-  it("accepts valid formats and sizes", () => {
-    const jpeg = new File([""], "test.jpg", { type: "image/jpeg" });
-    expect(validateProductPhotoFile(jpeg)).toEqual({ valid: true });
+function renderPhotos(
+  props: Partial<React.ComponentProps<typeof ProductPhotosSection>> = {},
+) {
+  const ref = createRef<ProductPhotosHandle>();
+  const view = render(
+    <ToastProvider>
+      <ProductPhotosSection ref={ref} productId={productId} {...props} />
+    </ToastProvider>,
+  );
+  return { ref, ...view };
+}
 
-    const png = new File([""], "test.png", { type: "image/png" });
-    expect(validateProductPhotoFile(png)).toEqual({ valid: true });
-
-    const webp = new File([""], "test.webp", { type: "image/webp" });
-    expect(validateProductPhotoFile(webp)).toEqual({ valid: true });
+describe("ProductPhotosSection", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    globalThis.URL.createObjectURL = vi.fn(() => "blob:photo-preview");
+    globalThis.URL.revokeObjectURL = vi.fn();
+    getUploadSignature.mockResolvedValue({
+      uploadUrl: "https://api.cloudinary.com/v1_1/demo/image/upload",
+    });
+    uploadToCloudinary.mockResolvedValue(metadata);
+    registerProductPhoto.mockResolvedValue({
+      id: persisted.id,
+      secureUrl: metadata.secureUrl,
+      partLabel: null,
+      sortOrder: 0,
+    });
+    deleteProductPhoto.mockResolvedValue(undefined);
   });
 
-  it("rejects invalid formats", () => {
-    const gif = new File([""], "test.gif", { type: "image/gif" });
-    expect(validateProductPhotoFile(gif)).toEqual({
-      valid: false,
-      reason: "unsupported-type",
-    });
-
-    const svg = new File([""], "test.svg", { type: "image/svg+xml" });
-    expect(validateProductPhotoFile(svg)).toEqual({
-      valid: false,
-      reason: "unsupported-type",
-    });
-
-    const unknown = new File([""], "test.unknown", { type: "" });
-    expect(validateProductPhotoFile(unknown)).toEqual({
-      valid: false,
-      reason: "unsupported-type",
-    });
-  });
-
-  it("validates size limit of 10 MiB", () => {
-    const exactSize = 10 * 1024 * 1024;
-    const exactFile = new File([""], "test.jpg", { type: "image/jpeg" });
-    Object.defineProperty(exactFile, "size", { value: exactSize });
-    expect(validateProductPhotoFile(exactFile)).toEqual({ valid: true });
-
-    const oversized = new File([""], "test.jpg", { type: "image/jpeg" });
-    Object.defineProperty(oversized, "size", { value: exactSize + 1 });
-    expect(validateProductPhotoFile(oversized)).toEqual({
+  it("validates MIME and 10 MiB, and rejects invalid files before signing", () => {
+    expect(
+      validateProductPhotoFile(new File(["x"], "x.gif", { type: "image/gif" })),
+    ).toEqual({ valid: false, reason: "unsupported-type" });
+    const large = new File(["x"], "x.png", { type: "image/png" });
+    Object.defineProperty(large, "size", { value: 10 * 1024 * 1024 + 1 });
+    expect(validateProductPhotoFile(large)).toEqual({
       valid: false,
       reason: "too-large",
     });
-  });
-});
-
-describe("ProductPhotosSection — ObjectURL lifecycle", () => {
-  it("revokes ObjectURL when a photo is removed", async () => {
-    const user = userEvent.setup();
-    const photos: ProductPhotoData[] = [
-      { id: "p1", secureUrl: "blob:test-url-1", sortOrder: 0, state: "ready" },
-    ];
-
-    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
-
-    const removeBtn = screen.getByLabelText("Eliminar fotografía");
-    await user.click(removeBtn);
-
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    await user.click(
-      screen.getAllByRole("button", { name: "Eliminar fotografía" })[1],
-    );
-
-    expect(revokedUrls).toContain("blob:test-url-1");
-  });
-
-  it("does not revoke non-blob URLs when removing", async () => {
-    const user = userEvent.setup();
-    const photos: ProductPhotoData[] = [
-      {
-        id: "p1",
-        secureUrl: "https://example.com/photo.jpg",
-        sortOrder: 0,
-        state: "ready",
-      },
-    ];
-
-    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
-
-    const removeBtn = screen.getByLabelText("Eliminar fotografía");
-    await user.click(removeBtn);
-    await user.click(
-      screen.getAllByRole("button", { name: "Eliminar fotografía" })[1],
-    );
-
-    expect(revokedUrls).not.toContain("https://example.com/photo.jpg");
-  });
-
-  it("revokes remaining local ObjectURLs on unmount", () => {
-    const photos: ProductPhotoData[] = [
-      {
-        id: "p1",
-        secureUrl: "blob:mount-test-1",
-        sortOrder: 0,
-        state: "ready",
-      },
-    ];
-
-    const { unmount } = renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
-    unmount();
-
-    expect(revokedUrls).toContain("blob:mount-test-1");
-  });
-});
-
-describe("ProductPhotosSection — File Validations and Limits", () => {
-  it("rejects invalid files without creating ObjectURL and preserves existing", async () => {
-    vi.useFakeTimers();
-    const initialPhotos: ProductPhotoData[] = [
-      { id: "p1", secureUrl: "blob:p1", sortOrder: 0, state: "ready" },
-    ];
-    renderWithToast(<ProductPhotosSection initialPhotos={initialPhotos} />);
-
+    renderPhotos();
     const input = document.querySelector(
       'input[type="file"]',
     ) as HTMLInputElement;
-    const gif = new File(["dummy"], "test.gif", { type: "image/gif" });
-    const large = new File(["dummy"], "test.jpg", { type: "image/jpeg" });
-    Object.defineProperty(large, "size", { value: 10 * 1024 * 1024 + 1 });
-
-    fireEvent.change(input, { target: { files: [gif, large] } });
-
+    fireEvent.change(input, { target: { files: [large] } });
+    expect(getUploadSignature).not.toHaveBeenCalled();
     expect(globalThis.URL.createObjectURL).not.toHaveBeenCalled();
-    expect(screen.getByText("1 / 8")).toBeInTheDocument();
-
-    expect(screen.getByText(/Formato no permitido/i)).toBeVisible();
-    expect(screen.getByText(/La imagen supera el máximo de 10 MiB/i)).toBeVisible();
-
-    act(() => {
-      vi.advanceTimersByTime(5500);
-    });
-
-    expect(screen.queryByText(/Formato no permitido/i)).not.toBeInTheDocument();
-
-    vi.useRealTimers();
   });
 
-  it("stops at 8 photos and shows limit toast", () => {
-    const photos: ProductPhotoData[] = Array.from({ length: 7 }).map(
-      (_, i) => ({
-        id: `p${i}`,
-        secureUrl: `blob:p${i}`,
+  it("enforces eight active/pending photos before creating a preview", () => {
+    renderPhotos({
+      initialPhotos: Array.from({ length: 8 }, (_, i) => ({
+        ...persisted,
+        id: String(i),
         sortOrder: i,
-        state: "ready",
+      })),
+    });
+    const input = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "x.png", { type: "image/png" })] },
+    });
+    expect(globalThis.URL.createObjectURL).not.toHaveBeenCalled();
+    expect(getUploadSignature).not.toHaveBeenCalled();
+  });
+
+  it("signs, uploads, and registers one pending photo without passing File to BFF", async () => {
+    const { ref } = renderPhotos();
+    const file = new File(["png"], "photo.png", { type: "image/png" });
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: { files: [file] },
+    });
+    const partInput = screen.getByRole("textbox", { name: "Parte (opcional)" });
+    expect(partInput).toBeEnabled();
+    expect(partInput).not.toHaveAttribute("readonly");
+    fireEvent.change(partInput, { target: { value: "Frontal" } });
+    expect(partInput).toHaveValue("Frontal");
+    expect(screen.getByRole("button", { name: "Mover a la derecha / mayor orden" })).toBeInTheDocument();
+    expect(ref.current?.hasPending()).toBe(true);
+    await act(async () => {
+      expect(await ref.current?.uploadPending(productId)).toEqual({
+        total: 1,
+        failed: 0,
+      });
+    });
+    expect(getUploadSignature).toHaveBeenCalledWith(productId, {
+      contentType: "image/png",
+      sizeBytes: 3,
+      fileName: "photo.png",
+    });
+    expect(uploadToCloudinary).toHaveBeenCalledWith(
+      file,
+      expect.any(Object),
+      "Frontal",
+      0,
+    );
+    expect(registerProductPhoto).toHaveBeenCalledWith(productId, metadata);
+    expect(ref.current?.hasPending()).toBe(false);
+    expect(globalThis.URL.revokeObjectURL).toHaveBeenCalledWith(
+      "blob:photo-preview",
+    );
+  });
+
+  it("keeps uploaded metadata and retries registration without another upload", async () => {
+    const user = userEvent.setup();
+    registerProductPhoto.mockRejectedValueOnce(
+      new Error("Registro no disponible."),
+    );
+    const { ref } = renderPhotos();
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: {
+        files: [new File(["png"], "photo.png", { type: "image/png" })],
+      },
+    });
+    await act(async () => {
+      expect(await ref.current?.uploadPending(productId)).toEqual({
+        total: 1,
+        failed: 1,
+      });
+    });
+    expect(
+      await screen.findByRole("button", { name: "Reintentar" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(registerProductPhoto).toHaveBeenCalledTimes(2));
+    expect(uploadToCloudinary).toHaveBeenCalledOnce();
+    expect(getUploadSignature).toHaveBeenCalledOnce();
+  });
+
+  it("never registers when Cloudinary upload fails, and never starts two uploads for one photo", async () => {
+    let release: (reason?: unknown) => void = () => {};
+    uploadToCloudinary.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        release = reject;
       }),
     );
-
-    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
-
-    const input = document.querySelector(
-      'input[type="file"]',
-    ) as HTMLInputElement;
-
-    const file1 = new File([""], "file1.jpg", { type: "image/jpeg" });
-    const file2 = new File([""], "file2.jpg", { type: "image/jpeg" });
-
-    fireEvent.change(input, { target: { files: [file1, file2] } });
-
-    expect(screen.getByText("8 / 8")).toBeInTheDocument();
-    expect(globalThis.URL.createObjectURL).toHaveBeenCalledTimes(1);
-
-    expect(screen.getByText(/Has alcanzado el máximo de 8/i)).toBeVisible();
-  });
-
-  it("handles mixed selection correctly", async () => {
-    renderWithToast(<ProductPhotosSection />);
-
-    const input = document.querySelector(
-      'input[type="file"]',
-    ) as HTMLInputElement;
-    const fileValid = new File([""], "valid.jpg", { type: "image/jpeg" });
-    const fileInvalid = new File([""], "invalid.svg", {
-      type: "image/svg+xml",
+    const { ref } = renderPhotos();
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: {
+        files: [new File(["png"], "photo.png", { type: "image/png" })],
+      },
     });
-
-    fireEvent.change(input, { target: { files: [fileValid, fileInvalid] } });
-
-    expect(screen.getByText("1 / 8")).toBeInTheDocument();
-    expect(globalThis.URL.createObjectURL).toHaveBeenCalledTimes(1);
-
-    expect(screen.getByText(/Formato no permitido/i)).toBeVisible();
+    let first: Promise<unknown> | undefined;
+    await act(async () => {
+      first = ref.current?.uploadPending(productId);
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("textbox", { name: "Parte (opcional)" })).toBeDisabled();
+    await act(async () => {
+      await ref.current?.uploadPending(productId);
+    });
+    expect(uploadToCloudinary).toHaveBeenCalledOnce();
+    release(new Error("Upload falló."));
+    await act(async () => {
+      await first;
+    });
+    expect(screen.getByRole("textbox", { name: "Parte (opcional)" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
+    expect(registerProductPhoto).not.toHaveBeenCalled();
   });
-});
 
-describe("ProductPhotosSection — uploading state disables controls", () => {
-  it("disables reorder buttons during uploading", () => {
-    const photos: ProductPhotoData[] = [
-      { id: "p1", secureUrl: "blob:test", sortOrder: 0, state: "uploading" },
-      { id: "p2", secureUrl: "blob:test2", sortOrder: 1, state: "ready" },
-    ];
-
-    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
-
-    // The first photo's move buttons should be disabled (uploading + isFirst for left)
-    const moveButtons = screen.getAllByLabelText(/Mover/);
-    // First photo's left move: disabled (isFirst + uploading)
-    expect(moveButtons[0]).toBeDisabled();
-    // First photo's right move: disabled (uploading)
-    expect(moveButtons[1]).toBeDisabled();
-  });
-});
-
-
-describe("ProductPhotoCard IHC Requirements", () => {
-  it("shows check status but is not a button and click does not open dialog", async () => {
+  it("soft-deletes persisted photo by BFF and never revokes HTTPS URL", async () => {
     const user = userEvent.setup();
-    const photos: ProductPhotoData[] = [{ id: "p1", secureUrl: "blob:p1", sortOrder: 0, state: "success" }];
-    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
-
-    const check = screen.getByLabelText("Imagen lista");
-    expect(check.tagName).not.toBe("BUTTON");
-
-    await user.click(check);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    renderPhotos({ initialPhotos: [persisted] });
+    expect(screen.queryByRole("textbox", { name: "Parte (opcional)" })).not.toBeInTheDocument();
+    expect(screen.getByText("Parte")).toBeInTheDocument();
+    expect(screen.getByText("Frontal")).toBeInTheDocument();
+    expect(screen.getByText("Orden: 0")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Mover a la/ })).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Eliminar fotografía" }),
+    );
+    expect(deleteProductPhoto).not.toHaveBeenCalled();
+    await user.click(
+      screen.getAllByRole("button", { name: "Eliminar fotografía" })[1],
+    );
+    await waitFor(() =>
+      expect(deleteProductPhoto).toHaveBeenCalledWith(productId, persisted.id),
+    );
+    expect(
+      screen.getByText("Aún no se han añadido fotografías."),
+    ).toBeInTheDocument();
+    expect(globalThis.URL.revokeObjectURL).not.toHaveBeenCalledWith(
+      metadata.secureUrl,
+    );
   });
 
-  it("delete button is focusable and its click opens dialog", async () => {
+  it("shows an unspecified part as read-only information for a persisted photo", () => {
+    renderPhotos({ initialPhotos: [{ ...persisted, partLabel: null, sortOrder: 2 }] });
+    expect(screen.getByText("Parte")).toBeInTheDocument();
+    expect(screen.getByText("Sin especificar")).toBeInTheDocument();
+    expect(screen.getByText("Orden: 2")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Parte (opcional)" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Eliminar fotografía" })).toBeInTheDocument();
+  });
+
+  it("revokes pending preview on remove and unmount", async () => {
     const user = userEvent.setup();
-    const photos: ProductPhotoData[] = [{ id: "p1", secureUrl: "blob:p1", sortOrder: 0, state: "ready" }];
-    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
-
-    const btn = screen.getByLabelText("Eliminar fotografía");
-    btn.focus();
-    expect(btn).toHaveFocus();
-
-    await user.click(btn);
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Eliminar fotografía")).toBeInTheDocument();
-  });
-
-  it("uploading state does not show check and actions are disabled", () => {
-    const photos: ProductPhotoData[] = [{ id: "p1", secureUrl: "blob:p1", sortOrder: 0, state: "uploading" }];
-    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
-
-    expect(screen.queryByLabelText("Imagen lista")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Eliminar fotografía")).not.toBeInTheDocument();
-
-    const input = screen.getByPlaceholderText(/Ej\. Frontal/i);
-    expect(input).toBeDisabled();
-  });
-
-  it("error state does not show check but delete button remains", () => {
-    const photos: ProductPhotoData[] = [{ id: "p1", secureUrl: "blob:p1", sortOrder: 0, state: "error", errorMessage: "Fallo simulado" }];
-    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
-
-    expect(screen.queryByLabelText("Imagen lista")).not.toBeInTheDocument();
-    expect(screen.getByText("Fallo simulado")).toBeInTheDocument();
-    expect(screen.getByLabelText("Eliminar fotografía")).toBeInTheDocument();
+    const { unmount } = renderPhotos();
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: {
+        files: [new File(["png"], "photo.png", { type: "image/png" })],
+      },
+    });
+    await user.click(
+      screen.getByRole("button", { name: "Eliminar fotografía" }),
+    );
+    await user.click(
+      screen.getAllByRole("button", { name: "Eliminar fotografía" })[1],
+    );
+    expect(globalThis.URL.revokeObjectURL).toHaveBeenCalledWith(
+      "blob:photo-preview",
+    );
+    unmount();
+    expect(globalThis.URL.revokeObjectURL).toHaveBeenCalledTimes(1);
   });
 });

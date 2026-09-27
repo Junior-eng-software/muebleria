@@ -6,19 +6,24 @@ export interface AttributeDefinition {
 
 export interface ProductAttributeValue {
   key: string;
-  value: string;
+  value: string | number | boolean;
 }
 
 interface ProductAttributesSectionProps {
   attributesDef: AttributeDefinition[];
-  attributeValues: Record<string, string>;
-  onAttributeChange: (key: string, value: string) => void;
+  attributeValues: Record<string, string | number | boolean>;
+  onAttributeChange: (
+    key: string,
+    value: string | number | boolean | undefined,
+  ) => void;
+  error?: string;
 }
 
 export function ProductAttributesSection({
   attributesDef,
   attributeValues,
   onAttributeChange,
+  error,
 }: ProductAttributesSectionProps) {
   if (!attributesDef || attributesDef.length === 0) {
     return (
@@ -58,7 +63,11 @@ export function ProductAttributesSection({
                 id={`attr-${attr.key}`}
                 name={`attr_${attr.key}`}
                 type="text"
-                value={attributeValues[attr.key] ?? ""}
+                value={
+                  typeof attributeValues[attr.key] === "string"
+                    ? (attributeValues[attr.key] as string)
+                    : ""
+                }
                 onChange={(e) => onAttributeChange(attr.key, e.target.value)}
                 className="w-full rounded-md border p-2 outline-none focus:ring-2 focus:ring-black"
                 aria-describedby={`attr-${attr.key}-error`}
@@ -71,8 +80,17 @@ export function ProductAttributesSection({
                 name={`attr_${attr.key}`}
                 type="number"
                 step="any"
-                value={attributeValues[attr.key] ?? ""}
-                onChange={(e) => onAttributeChange(attr.key, e.target.value)}
+                value={
+                  typeof attributeValues[attr.key] === "number"
+                    ? (attributeValues[attr.key] as number)
+                    : ""
+                }
+                onChange={(e) =>
+                  onAttributeChange(
+                    attr.key,
+                    e.target.value === "" ? undefined : e.target.valueAsNumber,
+                  )
+                }
                 className="w-full rounded-md border p-2 outline-none focus:ring-2 focus:ring-black"
                 aria-describedby={`attr-${attr.key}-error`}
               />
@@ -85,12 +103,9 @@ export function ProductAttributesSection({
                   name={`attr_${attr.key}`}
                   type="checkbox"
                   value="true"
-                  checked={attributeValues[attr.key] === "true"}
+                  checked={attributeValues[attr.key] === true}
                   onChange={(e) =>
-                    onAttributeChange(
-                      attr.key,
-                      e.target.checked ? "true" : "false",
-                    )
+                    onAttributeChange(attr.key, e.target.checked)
                   }
                   className="h-4 w-4 rounded border-gray-300 focus:ring-black"
                   aria-describedby={`attr-${attr.key}-error`}
@@ -106,6 +121,11 @@ export function ProductAttributesSection({
           </div>
         ))}
       </div>
+      {error && (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+        </p>
+      )}
     </section>
   );
 }

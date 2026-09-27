@@ -59,15 +59,18 @@ export async function proxyBackendRequest(
   request: Request,
   backendPath: string,
 ): Promise<NextResponse> {
-  const requestBody =
-    request.method === "GET" || request.method === "HEAD"
+  const bodyText =
+    request.method === "GET" || request.method === "HEAD" || request.body === null
       ? undefined
       : await request.text();
+  const requestBody = bodyText || undefined;
+  const requestHeaders = buildBackendRequestHeaders(request);
+  if (requestBody === undefined) requestHeaders.delete("content-type");
   const backendResponse = await fetch(
     new URL(backendPath, getBackendApiUrl()),
     {
       method: request.method,
-      headers: buildBackendRequestHeaders(request),
+      headers: requestHeaders,
       body: requestBody,
       cache: "no-store",
       redirect: "manual",
