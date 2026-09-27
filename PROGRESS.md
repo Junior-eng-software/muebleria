@@ -93,4 +93,5 @@
 - Paso 12E-B2: Preservar atributos compatibles en mock. Implementada funcion pura reconcileAttributes para mantener valores cuando coinciden key y dataType. Anadido Toast informativo.
 - Paso 12E-B3: Validación visual de archivos de fotos corregida en UI. Se añadieron validaciones explícitas de MIME, tamaño máximo (10 MiB) y límite de 8 fotos concurrentes. Todo con feedback visual contextual mediante Toast y sin crear ObjectURLs para archivos inválidos.
 - Paso 12E-B4: Visibilidad del feedback (Toast) resuelta. Se rediseñó useToast a Provider + Context para permitir la renderización global de los mensajes de error en validación de fotos. Completados tests de integración visuales sin mock del Toast.
+- Paso 12E-B5: Correcciones IHC responsive en UI de fotos aplicadas. Listado y formulario móvil aprobados estructuralmente. Se separó semánticamente el check decorativo de éxito y el botón independiente de eliminar fotografía. Mejoras aplicadas al grid, inputs de PartLabel y keyboard navigation.
 - Integración real pendiente de 12E-C; browser->Cloudinary desde UI todavía no validado. US-10 sigue EN PROGRESO.

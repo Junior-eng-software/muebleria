@@ -80,12 +80,17 @@ export function ProductPhotoCard({
         )}
 
         {photo.state === "success" && (
-          <div className="absolute right-2 top-2 rounded-full bg-green-500 p-1 text-white shadow-sm">
+          <div
+            className="absolute left-2 top-2 rounded-full bg-green-500 p-1 text-white shadow-sm"
+            role="status"
+            aria-label="Imagen lista"
+          >
             <svg
               className="h-4 w-4"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
+              aria-hidden="true"
             >
               <path
                 strokeLinecap="round"
@@ -97,19 +102,20 @@ export function ProductPhotoCard({
           </div>
         )}
 
-        {/* Action buttons (always visible or on hover for ready/success) */}
-        {(photo.state === "ready" || photo.state === "success") && (
+        {/* Action buttons (always visible on mobile, hover/focus on desktop) */}
+        {photo.state !== "uploading" && (
           <button
             type="button"
             onClick={() => onRemove(photo.id)}
-            className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-red-600 opacity-0 shadow-sm transition-opacity hover:bg-white focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-red-600 group-hover:opacity-100"
-            aria-label="Eliminar foto"
+            className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-red-600 shadow-sm transition-opacity hover:bg-white focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-red-600 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+            aria-label="Eliminar fotografía"
           >
             <svg
               className="h-4 w-4"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
+              aria-hidden="true"
             >
               <path
                 strokeLinecap="round"
@@ -141,6 +147,7 @@ export function ProductPhotoCard({
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
+                aria-hidden="true"
               >
                 <path
                   strokeLinecap="round"
@@ -162,6 +169,7 @@ export function ProductPhotoCard({
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
+                aria-hidden="true"
               >
                 <path
                   strokeLinecap="round"
@@ -174,14 +182,14 @@ export function ProductPhotoCard({
           </div>
         </div>
 
-        <div>
-          <label className="sr-only" htmlFor={`partLabel-${photo.id}`}>
-            Parte (ej. Frontal)
+        <div className="flex flex-col">
+          <label className="mb-1 text-xs text-gray-500" htmlFor={`partLabel-${photo.id}`}>
+            Parte (opcional)
           </label>
           <input
             id={`partLabel-${photo.id}`}
             type="text"
-            placeholder="Ej. Frontal (opcional)"
+            placeholder="Ej. Frontal"
             defaultValue={photo.partLabel}
             disabled={photo.state === "uploading" || photo.state === "error"}
             className="w-full border-b border-gray-200 bg-transparent p-1 text-sm outline-none focus:border-black"

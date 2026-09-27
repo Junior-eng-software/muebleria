@@ -105,12 +105,12 @@ describe("ProductPhotosSection — ObjectURL lifecycle", () => {
 
     renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
 
-    const removeBtn = screen.getByLabelText("Eliminar foto");
+    const removeBtn = screen.getByLabelText("Eliminar fotografía");
     await user.click(removeBtn);
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await user.click(
-      screen.getByRole("button", { name: "Eliminar fotografía" }),
+      screen.getAllByRole("button", { name: "Eliminar fotografía" })[1],
     );
 
     expect(revokedUrls).toContain("blob:test-url-1");
@@ -129,10 +129,10 @@ describe("ProductPhotosSection — ObjectURL lifecycle", () => {
 
     renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
 
-    const removeBtn = screen.getByLabelText("Eliminar foto");
+    const removeBtn = screen.getByLabelText("Eliminar fotografía");
     await user.click(removeBtn);
     await user.click(
-      screen.getByRole("button", { name: "Eliminar fotografía" }),
+      screen.getAllByRole("button", { name: "Eliminar fotografía" })[1],
     );
 
     expect(revokedUrls).not.toContain("https://example.com/photo.jpg");
@@ -249,5 +249,57 @@ describe("ProductPhotosSection — uploading state disables controls", () => {
     expect(moveButtons[0]).toBeDisabled();
     // First photo's right move: disabled (uploading)
     expect(moveButtons[1]).toBeDisabled();
+  });
+});
+
+
+describe("ProductPhotoCard IHC Requirements", () => {
+  it("shows check status but is not a button and click does not open dialog", async () => {
+    const user = userEvent.setup();
+    const photos: ProductPhotoData[] = [{ id: "p1", secureUrl: "blob:p1", sortOrder: 0, state: "success" }];
+    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
+
+    const check = screen.getByLabelText("Imagen lista");
+    expect(check.tagName).not.toBe("BUTTON");
+
+    await user.click(check);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("delete button is focusable and its click opens dialog", async () => {
+    const user = userEvent.setup();
+    const photos: ProductPhotoData[] = [{ id: "p1", secureUrl: "blob:p1", sortOrder: 0, state: "ready" }];
+    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
+
+    const btn = screen.getByLabelText("Eliminar fotografía");
+    btn.focus();
+    expect(btn).toHaveFocus();
+
+    await user.click(btn);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Eliminar fotografía")).toBeInTheDocument();
+  });
+
+  it("uploading state does not show check and actions are disabled", () => {
+    const photos: ProductPhotoData[] = [{ id: "p1", secureUrl: "blob:p1", sortOrder: 0, state: "uploading" }];
+    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
+
+    expect(screen.queryByLabelText("Imagen lista")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Eliminar fotografía")).not.toBeInTheDocument();
+
+    const input = screen.getByPlaceholderText(/Ej\. Frontal/i);
+    expect(input).toBeDisabled();
+  });
+
+  it("error state does not show check but delete button remains", () => {
+    const photos: ProductPhotoData[] = [{ id: "p1", secureUrl: "blob:p1", sortOrder: 0, state: "error", errorMessage: "Fallo simulado" }];
+    renderWithToast(<ProductPhotosSection initialPhotos={photos} />);
+
+    expect(screen.queryByLabelText("Imagen lista")).not.toBeInTheDocument();
+    expect(screen.getByText("Fallo simulado")).toBeInTheDocument();
+    expect(screen.getByLabelText("Eliminar fotografía")).toBeInTheDocument();
   });
 });
