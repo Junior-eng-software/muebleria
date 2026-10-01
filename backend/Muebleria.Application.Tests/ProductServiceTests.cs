@@ -126,7 +126,82 @@ public sealed class ProductServiceTests
 
         await Assert.ThrowsAsync<ProductConflictException>(() =>
             service.CreateAsync(CreateRequest(category.Id, "{}"), CancellationToken.None));
-        Assert.Empty(await service.ListAsync(CancellationToken.None));
+        Assert.Empty(await service.ListAsync(category.Id, CancellationToken.None));
+    }
+
+    /// <summary>An empty category identifier fails before any product list query.</summary>
+    [Fact]
+    public async Task List_requires_non_empty_category_before_repository_use()
+    {
+        var categories = new Categories();
+        var products = new Products();
+        var service = CreateService(categories, products);
+
+        var exception = await Assert.ThrowsAsync<ValidationException>(() =>
+            service.ListAsync(Guid.Empty, CancellationToken.None));
+
+        Assert.Contains(exception.Errors, error => error.PropertyName == "CategoryId");
+        Assert.Equal(0, categories.GetCalls);
+        Assert.Equal(0, products.ListCalls);
+    }
+
+    /// <summary>Missing and deleted categories cannot reach the product list query.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task List_rejects_missing_or_deleted_category_before_product_query(bool deleted)
+    {
+        var categories = new Categories();
+        var category = CategoryWithAttributes();
+        if (deleted)
+        {
+            category.SoftDelete(DateTimeOffset.UtcNow);
+            categories.Stored.Add(category);
+        }
+
+        var products = new Products();
+        products.Stored.Add(Product.Create(category.Id, "Mesa", "mesa", "", Json("{}")));
+        var service = CreateService(categories, products);
+
+        await Assert.ThrowsAsync<ProductResourceNotFoundException>(() =>
+            service.ListAsync(category.Id, CancellationToken.None));
+
+        Assert.Equal(0, products.ListCalls);
+    }
+
+    /// <summary>The required category is passed to persistence and other/deleted products are excluded.</summary>
+    [Fact]
+    public async Task List_returns_only_active_products_from_selected_category()
+    {
+        var categories = new Categories();
+        var selected = CategoryWithAttributes();
+        var other = Category.Create("Other");
+        categories.Stored.AddRange([selected, other]);
+        var products = new Products();
+        var active = Product.Create(selected.Id, "Mesa", "mesa", "", Json("{}"));
+        var deleted = Product.Create(selected.Id, "Retirado", "retirado", "", Json("{}"));
+        deleted.SoftDelete(DateTimeOffset.UtcNow);
+        products.Stored.AddRange([
+            active, deleted, Product.Create(other.Id, "Silla", "silla", "", Json("{}"))]);
+
+        var listed = await CreateService(categories, products).ListAsync(selected.Id, CancellationToken.None);
+
+        Assert.Equal(active.Id, Assert.Single(listed).Id);
+        Assert.Equal(selected.Id, products.LastListedCategoryId);
+        Assert.Equal(1, products.ListCalls);
+    }
+
+    /// <summary>A valid category with no active products returns a successful empty collection.</summary>
+    [Fact]
+    public async Task List_of_valid_empty_category_returns_empty_collection()
+    {
+        var categories = new Categories();
+        var category = CategoryWithAttributes();
+        categories.Stored.Add(category);
+        var products = new Products();
+
+        Assert.Empty(await CreateService(categories, products).ListAsync(category.Id, CancellationToken.None));
+        Assert.Equal(category.Id, products.LastListedCategoryId);
     }
 
     private static Category CategoryWithAttributes()
@@ -147,18 +222,22 @@ public sealed class ProductServiceTests
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
     private static ProductService CreateService(Categories categories, Products products) =>
-        new(products, new ProductAttributeValidation(categories),
+        new(products, categories, new ProductAttributeValidation(categories),
             new CreateProductRequestValidator(), new UpdateProductRequestValidator(), TimeProvider.System);
 
     private sealed class Categories : ICategoryRepository
     {
         internal List<Category> Stored { get; } = [];
+        internal int GetCalls { get; private set; }
 
         public Task<IReadOnlyList<Category>> ListAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Category>>(Stored.Where(category => !category.IsDeleted).ToArray());
 
-        public Task<Category?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
-            Task.FromResult(Stored.SingleOrDefault(category => category.Id == id && !category.IsDeleted));
+        public Task<Category?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+        {
+            GetCalls++;
+            return Task.FromResult(Stored.SingleOrDefault(category => category.Id == id && !category.IsDeleted));
+        }
 
         public Task<bool> SlugExistsAsync(Guid? excludedId, string slug, CancellationToken cancellationToken) =>
             Task.FromResult(Stored.Any(category => category.Id != excludedId && category.Slug == slug));
@@ -175,9 +254,16 @@ public sealed class ProductServiceTests
     private sealed class Products : IProductRepository
     {
         internal List<Product> Stored { get; } = [];
+        internal int ListCalls { get; private set; }
+        internal Guid? LastListedCategoryId { get; private set; }
 
-        public Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<Product>>(Stored.Where(product => !product.IsDeleted).ToArray());
+        public Task<IReadOnlyList<Product>> ListByCategoryAsync(Guid categoryId, CancellationToken cancellationToken)
+        {
+            ListCalls++;
+            LastListedCategoryId = categoryId;
+            return Task.FromResult<IReadOnlyList<Product>>(
+                Stored.Where(product => !product.IsDeleted && product.CategoryId == categoryId).ToArray());
+        }
 
         public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(Stored.SingleOrDefault(product => product.Id == id && !product.IsDeleted));

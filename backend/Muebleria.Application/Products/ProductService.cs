@@ -1,4 +1,6 @@
 using FluentValidation;
+using FluentValidation.Results;
+using Muebleria.Application.Categories;
 using Muebleria.Domain.Products;
 
 namespace Muebleria.Application.Products;
@@ -6,15 +8,25 @@ namespace Muebleria.Application.Products;
 /// <summary>Coordinates protected product use cases and validates the complete final attribute set.</summary>
 public sealed class ProductService(
     IProductRepository products,
+    ICategoryRepository categories,
     ProductAttributeValidation attributeValidation,
     IValidator<CreateProductRequest> createValidator,
     IValidator<UpdateProductRequest> updateValidator,
     TimeProvider timeProvider) : IProductService
 {
     /// <inheritdoc />
-    public async Task<IReadOnlyList<ProductDto>> ListAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ProductDto>> ListAsync(Guid categoryId, CancellationToken cancellationToken)
     {
-        return (await products.ListAsync(cancellationToken)).Select(ProductDto.FromDomain).ToArray();
+        if (categoryId == Guid.Empty)
+        {
+            throw new ValidationException(
+                [new ValidationFailure(nameof(CreateProductRequest.CategoryId), "CategoryId must not be empty.")]);
+        }
+
+        _ = await categories.GetByIdAsync(categoryId, cancellationToken)
+            ?? throw new ProductResourceNotFoundException($"Category '{categoryId}' was not found.");
+        return (await products.ListByCategoryAsync(categoryId, cancellationToken))
+            .Select(ProductDto.FromDomain).ToArray();
     }
 
     /// <inheritdoc />

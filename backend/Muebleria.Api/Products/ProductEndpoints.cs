@@ -18,8 +18,9 @@ internal static class ProductEndpoints
         group.MapDelete("/{id:guid}", DeleteAsync);
     }
 
-    private static async Task<IResult> ListAsync(IProductService service, CancellationToken cancellationToken) =>
-        Results.Ok(await service.ListAsync(cancellationToken));
+    private static Task<IResult> ListAsync(
+        Guid categoryId, IProductService service, CancellationToken cancellationToken) =>
+        ExecuteAsync(async () => Results.Ok(await service.ListAsync(categoryId, cancellationToken)));
 
     private static async Task<IResult> GetByIdAsync(Guid id, IProductService service, CancellationToken cancellationToken)
     {

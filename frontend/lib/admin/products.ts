@@ -1,4 +1,4 @@
-import { apiJson } from "../api";
+import { ApiError, apiJson } from "../api";
 
 export type ProductAttributes = Record<string, string | number | boolean>;
 
@@ -66,8 +66,11 @@ function jsonRequest(method: string, body: unknown): RequestInit {
   };
 }
 
-export function listProducts(): Promise<Product[]> {
-  return apiJson<Product[]>(productPath);
+export function listProducts(categoryId: string): Promise<Product[]> {
+  if (!categoryId?.trim()) {
+    return Promise.reject(new ApiError(400, "categoryId is required."));
+  }
+  return apiJson<Product[]>(`${productPath}?${new URLSearchParams({ categoryId })}`);
 }
 
 export function getProduct(productId: string): Promise<Product> {

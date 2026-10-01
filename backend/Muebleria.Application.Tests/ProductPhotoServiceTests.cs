@@ -185,7 +185,7 @@ public sealed class ProductPhotoServiceTests
 
         public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
             GetWithPhotosAsync(id, cancellationToken);
-        public Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<Product>> ListByCategoryAsync(Guid categoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Product>>([product]);
         public Task<bool> SlugExistsAsync(Guid? excludedId, string slug, CancellationToken cancellationToken) =>
             Task.FromResult(false);
