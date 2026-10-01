@@ -93,10 +93,18 @@ export async function proxyProductRequest(
     }
   }
 
-  const backendPath = [
+  let backendPath = [
     productBackendBasePath,
     ...pathSegments.map((segment) => encodeURIComponent(segment)),
   ].join("/");
+
+  if (request.method === "GET" && pathSegments.length === 0) {
+    const categoryId = new URL(request.url).searchParams.get("categoryId");
+    if (!categoryId?.trim()) {
+      return noStoreError(400, "CATEGORY_ID_REQUIRED");
+    }
+    backendPath += `?${new URLSearchParams({ categoryId })}`;
+  }
 
   try {
     return await proxyBackendRequest(request, backendPath);

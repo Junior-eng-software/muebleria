@@ -3,8 +3,8 @@ namespace Muebleria.Application.Products;
 /// <summary>Defines administrative product use cases.</summary>
 public interface IProductService
 {
-    /// <summary>Lists active products.</summary>
-    Task<IReadOnlyList<ProductDto>> ListAsync(CancellationToken cancellationToken);
+    /// <summary>Lists active products belonging to a required active category.</summary>
+    Task<IReadOnlyList<ProductDto>> ListAsync(Guid categoryId, CancellationToken cancellationToken);
 
     /// <summary>Gets an active product.</summary>
     Task<ProductDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken);

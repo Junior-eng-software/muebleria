@@ -22,6 +22,8 @@ import { DELETE as deletePhoto } from "./[productId]/photos/[photoId]/route";
 
 const base = "http://localhost:3000/api/admin/products";
 const productId = "product-id";
+const categoryId = "11111111-1111-4111-8111-111111111111";
+const listQuery = `?categoryId=${categoryId}`;
 const productContext = { params: { productId } };
 const photoContext = { params: { productId, photoId: "photo-id" } };
 
@@ -68,20 +70,60 @@ describe("product and photo administration BFF", () => {
       .mockResolvedValueOnce(reply(200, []))
       .mockResolvedValueOnce(reply(200, { id: productId }))
       .mockResolvedValueOnce(reply(401));
-    expect((await listProducts(request(""))).status).toBe(200);
+    expect((await listProducts(request(listQuery))).status).toBe(200);
     expect(
       (await getProduct(request(`/${productId}`), productContext)).status,
     ).toBe(200);
-    expect((await listProducts(request(""))).status).toBe(401);
+    expect((await listProducts(request(listQuery))).status).toBe(401);
     expect(sent().map(({ url }) => url)).toEqual([
-      "http://localhost:5223/api/v1/admin/products",
+      `http://localhost:5223/api/v1/admin/products${listQuery}`,
       "http://localhost:5223/api/v1/admin/products/product-id",
-      "http://localhost:5223/api/v1/admin/products",
+      `http://localhost:5223/api/v1/admin/products${listQuery}`,
     ]);
     expect(new Headers(sent()[0].init.headers).get("cookie")).toBe(
       "muebleria_access=access",
     );
     expect(sent()[0].init.cache).toBe("no-store");
+  });
+
+  it.each(["", "?categoryId=", "?categoryId=%20"])(
+    "rejects a missing category before any upstream list: %j",
+    async (query) => {
+      const response = await listProducts(request(query));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: { code: "CATEGORY_ID_REQUIRED" } });
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([200, 400, 404, 401])("preserves filtered list %i and forwards only categoryId", async (status) => {
+    const body = status === 200 ? [] : { error: "unavailable" };
+    vi.mocked(fetch).mockResolvedValueOnce(reply(status, body));
+    const response = await listProducts(
+      request(`${listQuery}&material=oak&isFilterable=true&attributes.weight=12`),
+    );
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual(body);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0].url).toBe(`http://localhost:5223/api/v1/admin/products${listQuery}`);
+    expect(new Headers(sent()[0].init.headers).get("cookie")).toBe("muebleria_access=access");
+    expect(sent()[0].init.cache).toBe("no-store");
+  });
+
+  it("delegates malformed categoryId to backend binding and preserves its 400", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(reply(400));
+    const response = await listProducts(request("?categoryId=not-a-guid"));
+    expect(response.status).toBe(400);
+    expect(sent()[0].url).toBe("http://localhost:5223/api/v1/admin/products?categoryId=not-a-guid");
+  });
+
+  it("allows the filtered GET through middleware without write CSRF", async () => {
+    const response = await middleware(new NextRequest(`${base}${listQuery}`, { method: "GET" }));
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("preserves product create/update JSON primitive types, statuses and delete 204", async () => {
@@ -129,7 +171,7 @@ describe("product and photo administration BFF", () => {
     expect(invalid.status).toBe(400);
     expect(await invalid.json()).toEqual({ errors: { Name: ["Required"] } });
     expect((await createProduct(request("", "POST", body))).status).toBe(409);
-    expect((await listProducts(request(""))).status).toBe(503);
+    expect((await listProducts(request(listQuery))).status).toBe(503);
   });
 
   it("requires a matching signed CSRF cookie and header on each write", async () => {

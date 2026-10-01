@@ -114,7 +114,8 @@ public sealed class ProductEndpointsTests : IClassFixture<WebApplicationFactory<
 
             Assert.Equal(HttpStatusCode.OK,
                 (await client.GetAsync($"/api/v1/admin/products/{productId}")).StatusCode);
-            var listed = await client.GetFromJsonAsync<ProductDto[]>("/api/v1/admin/products");
+            var listed = await client.GetFromJsonAsync<ProductDto[]>(
+                $"/api/v1/admin/products?categoryId={category.Id}");
             Assert.Contains(listed!, product => product.Id == productId);
             Assert.Equal(HttpStatusCode.NotFound,
                 (await client.GetAsync($"/api/v1/admin/products/{Guid.NewGuid()}")).StatusCode);

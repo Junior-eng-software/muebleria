@@ -266,7 +266,7 @@ public sealed class CategoryServiceTests
 
         internal List<Product> Stored { get; } = [];
 
-        public Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<Product>> ListByCategoryAsync(Guid categoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Product>>([]);
 
         public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
