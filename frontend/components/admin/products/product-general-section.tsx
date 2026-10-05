@@ -33,6 +33,9 @@ export function ProductGeneralSection({
 }: ProductGeneralSectionProps) {
   return (
     <section className="space-y-6">
+      <h2 className="border-b pb-2 text-lg font-medium text-gray-900">
+        Información general
+      </h2>
       <div className="space-y-4">
         <div>
           <label
