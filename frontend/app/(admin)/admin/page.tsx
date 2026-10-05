@@ -1,40 +1,25 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import Link from "next/link";
-
 import { useAuth } from "../../../components/auth/session-provider";
 
 export default function AdminPage() {
-  const { session, signOut } = useAuth();
-  const router = useRouter();
-
-  async function handleLogout() {
-    await signOut();
-    router.replace("/admin/login");
-  }
+  const { session } = useAuth();
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
-      <section className="space-y-4 text-center">
-        <h1 className="text-xl font-semibold">Sesión administrativa activa</h1>
-        {session?.email && <p>{session.email}</p>}
-        <div className="mb-6 mt-6 flex flex-col gap-3">
-          <Link href="/admin/categories" className="text-blue-600 underline">
-            Gestionar Categorías
-          </Link>
-          <Link href="/admin/products" className="text-blue-600 underline">
-            Gestionar Productos
-          </Link>
-        </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="rounded bg-black px-4 py-2 text-white"
-        >
-          Cerrar sesión
-        </button>
-      </section>
+    <main className="space-y-4 p-6">
+      <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+        Bienvenido al Panel
+      </h1>
+      <p className="text-gray-600">
+        Has iniciado sesión como{" "}
+        <span className="font-medium text-gray-900">{session?.email}</span>
+      </p>
+      <div className="mt-8 rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
+        <p className="text-gray-600">
+          Usa el menú lateral para gestionar el catálogo y las configuraciones
+          de la tienda.
+        </p>
+      </div>
     </main>
   );
 }

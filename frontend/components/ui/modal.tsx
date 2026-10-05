@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef } from "react";
+import { ReactNode, useEffect, useId, useRef } from "react";
 
 interface ModalProps {
   isOpen: boolean;
@@ -16,6 +16,8 @@ export function Modal({
   children,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -42,16 +44,16 @@ export function Modal({
     <dialog
       ref={dialogRef}
       className="open:animate-in open:fade-in-90 w-full max-w-md rounded-lg border border-gray-200 p-6 shadow-lg backdrop:bg-black/50"
-      aria-labelledby="modal-title"
-      aria-describedby={description ? "modal-description" : undefined}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
     >
       <div className="space-y-4">
         <div>
-          <h2 id="modal-title" className="text-lg font-semibold">
+          <h2 id={titleId} className="text-lg font-semibold">
             {title}
           </h2>
           {description && (
-            <p id="modal-description" className="mt-1 text-sm text-gray-500">
+            <p id={descriptionId} className="mt-1 text-sm text-gray-500">
               {description}
             </p>
           )}

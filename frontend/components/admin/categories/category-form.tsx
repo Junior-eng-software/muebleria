@@ -2,9 +2,14 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import {
+  useAdminNavigationGuard,
+  useRegisterAdminLeaveGuard,
+} from "../shell/admin-navigation-guard";
 
 const kebabCasePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -26,9 +31,14 @@ const categorySchema = z.object({
 
 export type CategoryFormData = z.infer<typeof categorySchema>;
 
+export interface CategorySaveResult {
+  saved: CategoryFormData;
+  redirectTo?: string;
+}
+
 interface CategoryFormProps {
   initialData?: CategoryFormData;
-  onSubmit: (data: CategoryFormData) => Promise<void>;
+  onSubmit: (data: CategoryFormData) => Promise<CategorySaveResult | undefined>;
   onCancelHref: string;
   isSubmitting?: boolean;
   requestError?: string;
@@ -43,15 +53,18 @@ export function CategoryForm({
   requestError,
   fieldErrors,
 }: CategoryFormProps) {
+  const router = useRouter();
+  const { canNavigate } = useAdminNavigationGuard();
   const {
     register,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { errors, isDirty, isSubmitting },
   } = useForm<CategoryFormData>({
     resolver: zodResolver(categorySchema),
     defaultValues: initialData ?? { name: "", slug: "" },
   });
+  useRegisterAdminLeaveGuard(isDirty);
 
   const initialName = initialData?.name ?? "";
   const initialSlug = initialData?.slug ?? "";
@@ -64,12 +77,16 @@ export function CategoryForm({
   const nameError = errors.name?.message ?? fieldErrors?.name;
   const slugError = errors.slug?.message ?? fieldErrors?.slug;
 
+  const submit = handleSubmit(async (data) => {
+    if (initialData && !isDirty) return;
+    const result = await onSubmit(data);
+    if (!result) return;
+    reset(result.saved);
+    if (result.redirectTo) router.replace(result.redirectTo);
+  });
+
   return (
-    <form
-      onSubmit={handleSubmit(onSubmit)}
-      className="max-w-lg space-y-6"
-      noValidate
-    >
+    <form onSubmit={submit} className="max-w-lg space-y-6" noValidate>
       <div className="space-y-4">
         <div>
           <label htmlFor="name" className="mb-1 block text-sm font-medium">
@@ -129,13 +146,19 @@ export function CategoryForm({
       <div className="flex justify-end gap-3 border-t pt-4">
         <Link
           href={onCancelHref}
+          onClick={(event) => {
+            if (
+              !canNavigate(() => router.push(onCancelHref), event.currentTarget)
+            )
+              event.preventDefault();
+          }}
           className="rounded border px-4 py-2 hover:bg-gray-50"
         >
           Cancelar
         </Link>
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || (Boolean(initialData) && !isDirty)}
           className="rounded bg-black px-4 py-2 text-white hover:bg-gray-800 disabled:opacity-50"
         >
           {submitting ? "Guardando..." : "Guardar categoría"}

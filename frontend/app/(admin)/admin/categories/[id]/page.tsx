@@ -92,12 +92,12 @@ export default function EditCategoryPage({
     setCategoryFieldErrors({});
 
     try {
-      setCategory(
-        await updateCategory(category.id, {
-          name: data.name,
-          slug: data.slug || null,
-        }),
-      );
+      const saved = await updateCategory(category.id, {
+        name: data.name,
+        slug: data.slug || null,
+      });
+      setCategory(saved);
+      return { saved: { name: saved.name, slug: saved.slug } };
     } catch (error) {
       setCategoryFieldErrors(validationFieldErrors(error));
       setCategoryError(categoryRequestMessage(error));

@@ -131,6 +131,7 @@ export const ProductPhotosSection = forwardRef<
               : photo,
           ),
         );
+        onLocalChange?.();
         show("success", "Fotografía registrada correctamente.");
         return true;
       } catch (error) {
@@ -145,7 +146,7 @@ export const ProductPhotosSection = forwardRef<
         activeIds.current.delete(id);
       }
     },
-    [changePhotos, patchPhoto, show],
+    [changePhotos, onLocalChange, patchPhoto, show],
   );
 
   useImperativeHandle(

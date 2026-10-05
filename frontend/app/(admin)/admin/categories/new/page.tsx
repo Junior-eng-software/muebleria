@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import {
@@ -14,7 +13,6 @@ import {
 import { createCategory } from "../../../../../lib/admin/categories";
 
 export default function NewCategoryPage() {
-  const router = useRouter();
   const [requestError, setRequestError] = useState<string>();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -27,7 +25,10 @@ export default function NewCategoryPage() {
         name: data.name,
         slug: data.slug || null,
       });
-      router.replace(`/admin/categories/${category.id}`);
+      return {
+        saved: { name: category.name, slug: category.slug },
+        redirectTo: `/admin/categories/${category.id}`,
+      };
     } catch (error) {
       setFieldErrors(validationFieldErrors(error));
       setRequestError(categoryRequestMessage(error));
