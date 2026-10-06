@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentValidation;
 using Muebleria.Application.Categories;
+using Muebleria.Application.Catalog;
 using Muebleria.Application.Products;
 using Muebleria.Domain.Categories;
 using Muebleria.Domain.Products;
@@ -239,6 +240,9 @@ public sealed class ProductServiceTests
             return Task.FromResult(Stored.SingleOrDefault(category => category.Id == id && !category.IsDeleted));
         }
 
+        public Task<Category?> GetBySlugAsync(string slug, CancellationToken cancellationToken) =>
+            Task.FromResult(Stored.SingleOrDefault(category => category.Slug == slug && !category.IsDeleted));
+
         public Task<bool> SlugExistsAsync(Guid? excludedId, string slug, CancellationToken cancellationToken) =>
             Task.FromResult(Stored.Any(category => category.Id != excludedId && category.Slug == slug));
 
@@ -264,6 +268,9 @@ public sealed class ProductServiceTests
             return Task.FromResult<IReadOnlyList<Product>>(
                 Stored.Where(product => !product.IsDeleted && product.CategoryId == categoryId).ToArray());
         }
+
+        public Task<CatalogProductSlice> ListCatalogPageAsync(CatalogProductQuery query, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(Stored.SingleOrDefault(product => product.Id == id && !product.IsDeleted));

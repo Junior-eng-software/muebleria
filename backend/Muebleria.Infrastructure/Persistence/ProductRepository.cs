@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Muebleria.Application.Catalog;
 using Muebleria.Application.Products;
 using Muebleria.Domain.Products;
 using Npgsql;
@@ -14,6 +15,20 @@ public sealed class ProductRepository(MuebleriaDbContext dbContext) : IProductRe
         await dbContext.Products.AsNoTracking()
             .Where(product => product.CategoryId == categoryId)
             .OrderBy(product => product.Name).ToListAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<CatalogProductSlice> ListCatalogPageAsync(
+        CatalogProductQuery query, CancellationToken cancellationToken)
+    {
+        var specification = new ProductCatalogSpecification.Builder(query.CategoryId)
+            .WithFilters(query.Filters)
+            .After(query.AfterName, query.AfterId)
+            .WithLimit(query.Limit)
+            .Build();
+        var rows = await specification.Apply(dbContext.Products.AsNoTracking())
+            .ToListAsync(cancellationToken);
+        return new CatalogProductSlice(rows.Take(query.Limit).ToArray(), rows.Count > query.Limit);
+    }
 
     /// <inheritdoc />
     public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>

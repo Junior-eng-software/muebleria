@@ -13,6 +13,9 @@ public interface ICategoryRepository
     /// <summary>Gets an active category by identifier.</summary>
     Task<Category?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Gets an active category by its public slug.</summary>
+    Task<Category?> GetBySlugAsync(string slug, CancellationToken cancellationToken);
+
     /// <summary>Checks slug uniqueness, including logically deleted rows reserved by the database constraint.</summary>
     Task<bool> SlugExistsAsync(Guid? excludedId, string slug, CancellationToken cancellationToken);
 
