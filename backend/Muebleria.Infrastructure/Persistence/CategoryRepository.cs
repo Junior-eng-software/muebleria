@@ -28,6 +28,11 @@ public sealed class CategoryRepository(MuebleriaDbContext dbContext) : ICategory
     }
 
     /// <inheritdoc />
+    public Task<Category?> GetBySlugAsync(string slug, CancellationToken cancellationToken) =>
+        dbContext.Categories.AsNoTracking()
+            .SingleOrDefaultAsync(category => category.Slug == slug, cancellationToken);
+
+    /// <inheritdoc />
     public Task<bool> SlugExistsAsync(
         Guid? excludedId,
         string slug,

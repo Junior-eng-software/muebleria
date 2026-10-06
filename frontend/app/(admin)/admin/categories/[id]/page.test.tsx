@@ -1,8 +1,15 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -151,6 +158,10 @@ describe("EditCategoryPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
   it("loads the category by id and updates its allowed fields", async () => {
     vi.mocked(getCategory).mockResolvedValue(category);
@@ -224,17 +235,35 @@ describe("EditCategoryPage", () => {
     renderPage();
 
     await screen.findAllByText("Material");
-    await user.click(screen.getByRole("button", { name: "Añadir atributo" }));
-    await user.type(
-      screen.getByLabelText("Key (Identificador estable)"),
-      "color",
+    const section = screen
+      .getByRole("heading", { name: "Atributos" })
+      .closest("section");
+    expect(section).not.toBeNull();
+    const attributes = within(section!);
+    await user.click(
+      attributes.getByRole("button", { name: "Añadir atributo" }),
     );
-    await user.type(
-      screen.getByLabelText("Nombre (Visible para el usuario)"),
-      "Color",
+    const createDialog = within(
+      screen.getByRole("dialog", { name: "Nuevo atributo" }),
     );
-    await user.selectOptions(screen.getByLabelText("Tipo de dato"), "Text");
-    await user.click(screen.getByRole("button", { name: "Guardar atributo" }));
+    // This CRUD contract checks submitted values, not per-keystroke behavior.
+    // Paste still emits real input events/RHF validation without one scheduled
+    // wall-clock delay per character under parallel worker load.
+    await user.click(
+      createDialog.getByLabelText("Key (Identificador estable)"),
+    );
+    await user.paste("color");
+    await user.click(
+      createDialog.getByLabelText("Nombre (Visible para el usuario)"),
+    );
+    await user.paste("Color");
+    await user.selectOptions(
+      createDialog.getByLabelText("Tipo de dato"),
+      "Text",
+    );
+    await user.click(
+      createDialog.getByRole("button", { name: "Guardar atributo" }),
+    );
     await waitFor(() =>
       expect(addAttributeDefinition).toHaveBeenCalledWith("category-id", {
         key: "color",
@@ -244,14 +273,26 @@ describe("EditCategoryPage", () => {
       }),
     );
 
-    await user.click(screen.getAllByRole("button", { name: "Editar" })[0]);
-    expect(screen.getByLabelText("Key (Identificador estable)")).toBeDisabled();
-    await user.clear(screen.getByLabelText("Nombre (Visible para el usuario)"));
-    await user.type(
-      screen.getByLabelText("Nombre (Visible para el usuario)"),
-      "Material principal",
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Nuevo atributo" }),
+      ).not.toBeInTheDocument(),
     );
-    await user.click(screen.getByRole("button", { name: "Guardar atributo" }));
+    expect(attributes.getAllByText("Color").length).toBeGreaterThan(0);
+    await user.click(attributes.getAllByRole("button", { name: "Editar" })[0]);
+    const editDialog = within(
+      screen.getByRole("dialog", { name: "Editar atributo" }),
+    );
+    expect(
+      editDialog.getByLabelText("Key (Identificador estable)"),
+    ).toBeDisabled();
+    await user.clear(
+      editDialog.getByLabelText("Nombre (Visible para el usuario)"),
+    );
+    await user.paste("Material principal");
+    await user.click(
+      editDialog.getByRole("button", { name: "Guardar atributo" }),
+    );
     await waitFor(() =>
       expect(updateAttributeDefinition).toHaveBeenCalledWith(
         "category-id",
@@ -264,9 +305,20 @@ describe("EditCategoryPage", () => {
       ),
     );
 
-    await user.click(screen.getAllByRole("button", { name: "Retirar" })[0]);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Editar atributo" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      attributes.getAllByText("Material principal").length,
+    ).toBeGreaterThan(0);
+    await user.click(attributes.getAllByRole("button", { name: "Retirar" })[0]);
+    const deleteDialog = within(
+      screen.getByRole("dialog", { name: "Retirar atributo" }),
+    );
     await user.click(
-      screen.getByRole("button", { name: "Sí, retirar atributo" }),
+      deleteDialog.getByRole("button", { name: "Sí, retirar atributo" }),
     );
     await waitFor(() =>
       expect(removeAttributeDefinition).toHaveBeenCalledWith(
@@ -274,6 +326,14 @@ describe("EditCategoryPage", () => {
         "material",
       ),
     );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Retirar atributo" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      attributes.queryByText("Material principal"),
+    ).not.toBeInTheDocument();
     await user.click(within(desktopNav()).getByRole("link", { name: "Panel" }));
     expect(push).toHaveBeenCalledWith("/admin");
     expect(

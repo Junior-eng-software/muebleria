@@ -141,7 +141,10 @@ describe("ProductEditorPage", () => {
     );
     expect(scrollIntoView).toHaveBeenCalledOnce();
     expect(routerPush).not.toHaveBeenCalled();
-    await user.type(screen.getByLabelText("Nombre del producto"), " nueva");
+    // The contract is a typed PUT after hydration, not per-key scheduling.
+    const name = screen.getByLabelText("Nombre del producto");
+    await user.clear(name);
+    await user.paste("Mesa nueva");
     expect(
       screen.getByRole("button", { name: "Guardar cambios" }),
     ).toBeInTheDocument();

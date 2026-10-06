@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentValidation;
 using Muebleria.Application.Products;
+using Muebleria.Application.Catalog;
 using Muebleria.Domain.Products;
 
 namespace Muebleria.Application.Tests;
@@ -187,6 +188,8 @@ public sealed class ProductPhotoServiceTests
             GetWithPhotosAsync(id, cancellationToken);
         public Task<IReadOnlyList<Product>> ListByCategoryAsync(Guid categoryId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Product>>([product]);
+        public Task<CatalogProductSlice> ListCatalogPageAsync(CatalogProductQuery query, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
         public Task<bool> SlugExistsAsync(Guid? excludedId, string slug, CancellationToken cancellationToken) =>
             Task.FromResult(false);
         public Task<bool> ActiveUsesAttributeKeyAsync(Guid categoryId, string key, CancellationToken cancellationToken) =>

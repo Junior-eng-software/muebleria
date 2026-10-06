@@ -4,15 +4,19 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Muebleria.Api.Authentication;
 using Muebleria.Api.Categories;
+using Muebleria.Api.Catalog;
 using Muebleria.Api.Products;
 using FluentValidation;
 using Muebleria.Application.Categories;
+using Muebleria.Application.Catalog;
 using Muebleria.Application.Products;
 using Muebleria.Infrastructure;
 using Muebleria.Infrastructure.Identity;
 using Muebleria.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddEndpointsApiExplorer();
 
 const string localFrontendCorsPolicy = "LocalFrontend";
 
@@ -30,6 +34,7 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<ICategoryService, CategoryService>();
+builder.Services.AddScoped<ICatalogService, CatalogService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IProductPhotoService, ProductPhotoService>();
 builder.Services.AddScoped<ProductAttributeValidation>();
@@ -105,6 +110,7 @@ app.UseAuthorization();
 
 app.MapAuthEndpoints();
 app.MapCategoryEndpoints();
+app.MapCatalogEndpoints();
 app.MapProductEndpoints();
 app.MapProductPhotoEndpoints();
 

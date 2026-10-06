@@ -1,4 +1,5 @@
 using Muebleria.Domain.Products;
+using Muebleria.Application.Catalog;
 
 namespace Muebleria.Application.Products;
 
@@ -7,6 +8,9 @@ public interface IProductRepository
 {
     /// <summary>Lists active products filtered by category before materialization.</summary>
     Task<IReadOnlyList<Product>> ListByCategoryAsync(Guid categoryId, CancellationToken cancellationToken);
+
+    /// <summary>Reads one bounded public catalog page with all filters applied in SQL.</summary>
+    Task<CatalogProductSlice> ListCatalogPageAsync(CatalogProductQuery query, CancellationToken cancellationToken);
 
     /// <summary>Gets an active product by identifier.</summary>
     Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken);

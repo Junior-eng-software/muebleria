@@ -169,11 +169,18 @@ describe("ProductForm integration", () => {
     expect(
       await screen.findByText("El nombre es obligatorio."),
     ).toBeInTheDocument();
-    await user.type(screen.getByLabelText("Nombre del producto"), "Mesa");
-    await user.type(screen.getByLabelText("Slug"), "mesa");
+    // Preserve actual input, RHF/Zod and submission assertions without a
+    // scheduled wall-clock delay plus form rerender for every character.
+    await user.click(screen.getByLabelText("Nombre del producto"));
+    await user.paste("Mesa");
+    await user.click(screen.getByLabelText("Slug"));
+    await user.paste("mesa");
     await user.selectOptions(screen.getByLabelText("Categoría"), categoryOne);
-    await user.type(screen.getByLabelText(/Material/), "Roble");
-    await user.type(screen.getByLabelText(/Ancho/), "120.5");
+    await user.click(screen.getByLabelText(/Material/));
+    await user.paste("Roble");
+    fireEvent.change(screen.getByLabelText(/Ancho/), {
+      target: { value: "120.5" },
+    });
     await user.click(screen.getByLabelText(/Tapizado/));
     await user.click(screen.getByRole("button", { name: "Crear producto" }));
     await waitFor(() => expect(createProduct).toHaveBeenCalledOnce());
