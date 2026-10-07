@@ -25,5 +25,16 @@ export interface CatalogPageResponse {
   nextCursor: string | null;
 }
 
+export interface CatalogProductPhoto {
+  id: string;
+  url: string;
+  partLabel: string | null;
+  sortOrder: number;
+}
+
+export interface CatalogProductDetail extends CatalogProduct {
+  photos: CatalogProductPhoto[];
+}
+
 // Numbers remain strings: converting to JS Number could lose decimal precision.
 export type CatalogFilterValues = Record<string, string | boolean | undefined>;

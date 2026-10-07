@@ -4,9 +4,49 @@ import type {
   CatalogCategory,
   CatalogFilterValues,
   CatalogPageResponse,
+  CatalogProductDetail,
 } from "./catalog-types";
 
 export const CATALOG_PAGE_SIZE = 12;
+
+const detailSchema = z.strictObject({
+  id: z.string().min(1),
+  categoryId: z.string().min(1),
+  name: z.string().min(1),
+  slug: z
+    .string()
+    .max(200)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  description: z.string(),
+  attributes: z.record(
+    z.string(),
+    z.union([z.string(), z.number(), z.boolean()]),
+  ),
+  photos: z.array(
+    z.strictObject({
+      id: z.string().min(1),
+      url: z
+        .string()
+        .url()
+        .refine((value) => {
+          try {
+            const url = new URL(value);
+            return (
+              url.protocol === "https:" &&
+              url.hostname === "res.cloudinary.com" &&
+              !url.username &&
+              !url.password &&
+              !url.port
+            );
+          } catch {
+            return false;
+          }
+        }),
+      partLabel: z.string().nullable(),
+      sortOrder: z.number().int().nonnegative(),
+    }),
+  ),
+});
 
 const categorySchema = z.object({
   id: z.string(),
@@ -52,6 +92,28 @@ interface PublicRequestOptions {
   revalidate?: number;
   // Only the server supplies this; no NEXT_PUBLIC backend configuration.
   backendUrl?: string;
+}
+
+/** Initial server detail reads never use an authenticated client or a browser proxy. */
+export async function getCatalogProductDetail(
+  slug: string,
+  options: PublicRequestOptions & { backendUrl: string },
+): Promise<CatalogProductDetail> {
+  // URL constructors collapse dot segments; do not silently resolve another resource.
+  if (!slug || slug === "." || slug === "..") throw new CatalogApiError(400);
+  const url = new URL(
+    `/api/v1/catalog/products/${encodeURIComponent(slug)}`,
+    options.backendUrl,
+  );
+  const parsed = detailSchema.safeParse(
+    await readPublicJson(url, {
+      ...options,
+      revalidate: options.revalidate ?? 300,
+      signal: options.signal ?? AbortSignal.timeout(10_000),
+    }),
+  );
+  if (!parsed.success) throw new CatalogApiError(502);
+  return parsed.data;
 }
 
 function endpoint(

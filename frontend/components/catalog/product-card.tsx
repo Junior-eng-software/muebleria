@@ -1,4 +1,5 @@
 import type { CatalogProduct } from "../../lib/catalog-types";
+import Link from "next/link";
 
 interface ProductCardProps {
   product: CatalogProduct;
@@ -54,9 +55,12 @@ export function ProductCard({ product }: ProductCardProps) {
 
         {/* CTA */}
         <div className="mt-auto pt-4">
-          <span className="inline-block text-sm font-medium text-gray-500">
-            Detalle próximamente
-          </span>
+          <Link
+            href={`/catalogo/${encodeURIComponent(product.slug)}`}
+            className="inline-block text-sm font-medium text-gray-500"
+          >
+            Ver producto
+          </Link>
         </div>
       </div>
     </article>

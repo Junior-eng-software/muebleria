@@ -257,6 +257,9 @@ public sealed class ProductServiceTests
 
     private sealed class Products : IProductRepository
     {
+        public Task<Product?> GetCatalogDetailBySlugAsync(string slug, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         internal List<Product> Stored { get; } = [];
         internal int ListCalls { get; private set; }
         internal Guid? LastListedCategoryId { get; private set; }

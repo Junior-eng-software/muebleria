@@ -27,6 +27,23 @@ public sealed record CatalogProductDto(
             product.Description, product.Attributes.Clone());
 }
 
+/// <summary>A persisted delivery image with only the fields needed by the public gallery.</summary>
+public sealed record CatalogProductPhotoDto(Guid Id, string Url, string? PartLabel, int SortOrder);
+
+/// <summary>Public product detail, kept separate from the lightweight list contract.</summary>
+public sealed record CatalogProductDetailDto(
+    Guid Id, Guid CategoryId, string Name, string Slug, string Description, JsonElement Attributes,
+    IReadOnlyList<CatalogProductPhotoDto> Photos)
+{
+    internal static CatalogProductDetailDto FromDomain(Product product) =>
+        new(product.Id, product.CategoryId, product.Name, product.Slug,
+            product.Description, product.Attributes.Clone(), product.Photos
+                .Where(photo => !photo.IsDeleted)
+                .OrderBy(photo => photo.SortOrder).ThenBy(photo => photo.Id)
+                .Select(photo => new CatalogProductPhotoDto(photo.Id, photo.SecureUrl, photo.PartLabel, photo.SortOrder))
+                .ToArray());
+}
+
 /// <summary>A public page without a global count or offset.</summary>
 public sealed record CatalogProductPageDto(IReadOnlyList<CatalogProductDto> Items, string? NextCursor);
 

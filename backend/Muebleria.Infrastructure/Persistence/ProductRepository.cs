@@ -11,6 +11,11 @@ namespace Muebleria.Infrastructure.Persistence;
 public sealed class ProductRepository(MuebleriaDbContext dbContext) : IProductRepository
 {
     /// <inheritdoc />
+    public Task<Product?> GetCatalogDetailBySlugAsync(string slug, CancellationToken cancellationToken) =>
+        dbContext.Products.AsNoTracking().Include(product => product.Photos)
+            .SingleOrDefaultAsync(product => product.Slug == slug, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Product>> ListByCategoryAsync(Guid categoryId, CancellationToken cancellationToken) =>
         await dbContext.Products.AsNoTracking()
             .Where(product => product.CategoryId == categoryId)

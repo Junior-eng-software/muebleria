@@ -266,6 +266,9 @@ public sealed class CategoryServiceTests
 
     private sealed class FakeProductRepository : IProductRepository
     {
+        public Task<Product?> GetCatalogDetailBySlugAsync(string slug, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         internal bool HasActiveUse { get; set; }
 
         internal List<Product> Stored { get; } = [];

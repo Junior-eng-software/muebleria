@@ -12,6 +12,140 @@ namespace Muebleria.Application.Tests;
 public sealed class CatalogServiceTests
 {
     [Fact]
+    public async Task Detail_resolves_canonical_slug_and_maps_basic_fields_and_typed_attributes()
+    {
+        var (service, products, category) = Setup();
+        var product = Product.Create(category.Id, "Mesa de roble", "mesa-comedor-roble", "Descripción",
+            Json("{\"material\":\"Roble\",\"width\":120.5,\"featured\":false}"));
+        products.Detail = product;
+        using var cancellation = new CancellationTokenSource();
+
+        var detail = await service.GetProductDetailAsync(product.Slug, cancellation.Token);
+
+        Assert.Equal(product.Id, detail.Id);
+        Assert.Equal(category.Id, detail.CategoryId);
+        Assert.Equal(product.Name, detail.Name);
+        Assert.Equal(product.Slug, detail.Slug);
+        Assert.Equal(product.Description, detail.Description);
+        Assert.Equal("Roble", detail.Attributes.GetProperty("material").GetString());
+        Assert.Equal(120.5m, detail.Attributes.GetProperty("width").GetDecimal());
+        Assert.False(detail.Attributes.GetProperty("featured").GetBoolean());
+        Assert.Equal(product.Slug, products.LastDetailSlug);
+        Assert.Equal(cancellation.Token, products.LastDetailCancellationToken);
+        Assert.Equal(1, products.DetailCalls);
+        Assert.Equal(0, products.Calls);
+    }
+
+    [Fact]
+    public async Task Detail_maps_only_active_photos_in_SortOrder_then_Id_order()
+    {
+        var (service, products, category) = Setup();
+        var product = Product.Create(category.Id, "Mesa", "mesa", "", Json("{}"));
+        var last = product.AddPhoto("https://images.example.test/last.jpg", "internal-last", "Tablero", 5);
+        var tieA = product.AddPhoto("https://images.example.test/a.jpg", "internal-a", "Pata", 1);
+        var tieB = product.AddPhoto("https://images.example.test/b.jpg", "internal-b", null, 1);
+        var deleted = product.AddPhoto("https://images.example.test/deleted.jpg", "internal-deleted", null, 0);
+        product.SoftDeletePhoto(deleted.Id, DateTimeOffset.UtcNow);
+        products.Detail = product;
+
+        var detail = await service.GetProductDetailAsync("mesa", default);
+
+        var expected = new[] { tieA, tieB }.OrderBy(photo => photo.Id).Append(last).ToArray();
+        Assert.Equal(expected.Select(photo => photo.Id), detail.Photos.Select(photo => photo.Id));
+        Assert.DoesNotContain(detail.Photos, photo => photo.Id == deleted.Id);
+        Assert.All(detail.Photos, photo =>
+        {
+            var original = expected.Single(item => item.Id == photo.Id);
+            Assert.Equal(original.SecureUrl, photo.Url);
+            Assert.Equal(original.PartLabel, photo.PartLabel);
+            Assert.Equal(original.SortOrder, photo.SortOrder);
+        });
+        var json = JsonSerializer.SerializeToElement(detail, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(["id", "categoryId", "name", "slug", "description", "attributes", "photos"],
+            json.EnumerateObject().Select(property => property.Name).ToArray());
+        Assert.All(json.GetProperty("photos").EnumerateArray(), photo =>
+            Assert.Equal(["id", "url", "partLabel", "sortOrder"], photo.EnumerateObject().Select(property => property.Name).ToArray()));
+        Assert.DoesNotContain("internal-", json.GetRawText());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Detail_with_no_active_photos_returns_empty_array(bool deletedOnly)
+    {
+        var (service, products, category) = Setup();
+        var product = Product.Create(category.Id, "Mesa", "mesa", "", Json("{}"));
+        if (deletedOnly)
+        {
+            var photo = product.AddPhoto("https://images.example.test/deleted.jpg", "deleted", null, 0);
+            product.SoftDeletePhoto(photo.Id, DateTimeOffset.UtcNow);
+        }
+        products.Detail = product;
+
+        Assert.Empty((await service.GetProductDetailAsync("mesa", default)).Photos);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("Mesa Roble")]
+    [InlineData("Mesa-roble")]
+    [InlineData("mesa--roble")]
+    [InlineData("mesa-roble-")]
+    [InlineData("mesa_roble")]
+    [InlineData("mé sa")]
+    public async Task Invalid_detail_slug_is_rejected_before_any_repository_lookup(string? slug)
+    {
+        var categories = new Categories();
+        var products = new Products();
+        var exception = await Assert.ThrowsAsync<ValidationException>(() =>
+            new CatalogService(categories, products).GetProductDetailAsync(slug!, default));
+
+        Assert.Equal("slug", Assert.Single(exception.Errors).PropertyName);
+        Assert.Equal(0, products.DetailCalls);
+        Assert.Equal(0, products.Calls);
+        Assert.Equal(0, categories.GetBySlugCalls);
+    }
+
+    [Theory]
+    [InlineData(200, true)]
+    [InlineData(201, false)]
+    public async Task Detail_slug_length_boundary_is_enforced(int length, bool valid)
+    {
+        var (service, products, category) = Setup();
+        var slug = new string('a', length);
+        if (valid)
+        {
+            products.Detail = Product.Create(category.Id, "Mesa", slug, "", Json("{}"));
+            Assert.Equal(slug, (await service.GetProductDetailAsync(slug, default)).Slug);
+            Assert.Equal(1, products.DetailCalls);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ValidationException>(() => service.GetProductDetailAsync(slug, default));
+            Assert.Equal(0, products.DetailCalls);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Missing_or_deleted_product_is_not_found_by_public_repository(bool deleted)
+    {
+        var (service, products, category) = Setup();
+        if (deleted)
+        {
+            products.Detail = Product.Create(category.Id, "Mesa", "mesa", "", Json("{}"));
+            products.Detail.SoftDelete(DateTimeOffset.UtcNow);
+        }
+
+        await Assert.ThrowsAsync<CatalogProductNotFoundException>(() => service.GetProductDetailAsync("mesa", default));
+        Assert.Equal(1, products.DetailCalls);
+        Assert.Equal(0, products.Calls);
+    }
+
+    [Fact]
     public async Task Categories_exclude_deleted_and_non_filterable_definitions()
     {
         var categories = new Categories();
@@ -286,6 +420,18 @@ public sealed class CatalogServiceTests
 
     private sealed class Products : IProductRepository
     {
+        internal Product? Detail { get; set; }
+        internal int DetailCalls { get; private set; }
+        internal string? LastDetailSlug { get; private set; }
+        internal CancellationToken LastDetailCancellationToken { get; private set; }
+        public Task<Product?> GetCatalogDetailBySlugAsync(string slug, CancellationToken cancellationToken)
+        {
+            DetailCalls++;
+            LastDetailSlug = slug;
+            LastDetailCancellationToken = cancellationToken;
+            return Task.FromResult(Detail is { IsDeleted: false } && Detail.Slug == slug ? Detail : null);
+        }
+
         internal int Calls { get; private set; }
         internal CatalogProductQuery? LastQuery { get; private set; }
         internal CatalogProductSlice Slice { get; set; } = new([], false);
