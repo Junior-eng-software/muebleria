@@ -1,5 +1,43 @@
-import { getCatalogCategories, getCatalogProducts } from "../catalog-api";
-import type { CatalogCategory, CatalogProduct } from "../catalog-types";
+import {
+  CatalogApiError,
+  getCatalogCategories,
+  getCatalogProducts,
+  getCatalogProductDetail,
+} from "../catalog-api";
+import type {
+  CatalogCategory,
+  CatalogProduct,
+  CatalogProductDetail,
+} from "../catalog-types";
+
+export type CatalogDetailResult =
+  | { status: "success"; product: CatalogProductDetail }
+  | { status: "not-found"; reason: "invalid-slug" | "missing-product" }
+  | { status: "error" };
+
+export async function loadCatalogProductDetail(
+  slug: string,
+): Promise<CatalogDetailResult> {
+  try {
+    const product = await getCatalogProductDetail(slug, {
+      backendUrl: backendUrl(),
+      revalidate: 300,
+      signal: AbortSignal.timeout(10_000),
+    });
+    return { status: "success", product };
+  } catch (failure) {
+    if (
+      failure instanceof CatalogApiError &&
+      (failure.status === 400 || failure.status === 404)
+    ) {
+      return {
+        status: "not-found",
+        reason: failure.status === 400 ? "invalid-slug" : "missing-product",
+      };
+    }
+    return { status: "error" };
+  }
+}
 
 function backendUrl(): string {
   const configured = process.env.BACKEND_API_URL;

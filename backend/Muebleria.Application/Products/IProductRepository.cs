@@ -6,6 +6,9 @@ namespace Muebleria.Application.Products;
 /// <summary>Provides persistence operations scoped to Product use cases.</summary>
 public interface IProductRepository
 {
+    /// <summary>Loads an active product by public slug with its active photos, without tracking.</summary>
+    Task<Product?> GetCatalogDetailBySlugAsync(string slug, CancellationToken cancellationToken);
+
     /// <summary>Lists active products filtered by category before materialization.</summary>
     Task<IReadOnlyList<Product>> ListByCategoryAsync(Guid categoryId, CancellationToken cancellationToken);
 

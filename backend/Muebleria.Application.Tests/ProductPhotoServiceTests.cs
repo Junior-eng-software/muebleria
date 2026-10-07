@@ -169,6 +169,9 @@ public sealed class ProductPhotoServiceTests
 
     private sealed class Photos(Product product) : IProductRepository
     {
+        public Task<Product?> GetCatalogDetailBySlugAsync(string slug, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public int SaveCount { get; private set; }
         public Task<Product?> GetWithPhotosAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult<Product?>(product.Id == id && !product.IsDeleted ? product : null);

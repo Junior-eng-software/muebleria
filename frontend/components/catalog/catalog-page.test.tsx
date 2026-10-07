@@ -465,11 +465,14 @@ describe("CatalogPage real first-page integration", () => {
     mounted.unmount();
     expect(productsMock.mock.calls[0][2]?.signal?.aborted).toBe(true);
   });
-  it("preserves card placeholder/composition without nonexistent US02 navigation", () => {
+  it("preserves card placeholder/composition and links to real US02 detail", () => {
     mount();
-    expect(screen.getByText("Detalle próximamente")).toBeInTheDocument();
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
-    expect(screen.queryByText("Ver producto")).not.toBeInTheDocument();
+    expect(screen.queryByText("Detalle próximamente")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver producto" })).toHaveAttribute(
+      "href",
+      `/catalogo/${catalogProducts[0].slug}`,
+    );
+    expect(screen.getByText("Ver producto")).toBeInTheDocument();
     expect(
       screen.getByRole("article").querySelector("svg"),
     ).toBeInTheDocument();

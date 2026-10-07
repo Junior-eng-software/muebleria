@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Muebleria.Application.Catalog;
+using Muebleria.Application.Products;
 using Muebleria.Domain.Categories;
 using Muebleria.Domain.Products;
 using Muebleria.Infrastructure.Persistence;
@@ -23,6 +25,211 @@ public sealed class CatalogEndpointsTests(WebApplicationFactory<Program> factory
     : IClassFixture<WebApplicationFactory<Program>>
 {
     private const string BasePath = "/api/v1/catalog";
+
+    [Fact]
+    public Task Product_detail_is_anonymous_read_only_with_exact_public_JSON_and_active_ordered_photos() =>
+        WithDetailDataAsync(async (client, data, photos, queries) =>
+        {
+            var response = await client.GetAsync(DetailUrl(photos.Product.Slug));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.False(response.Headers.Contains("Set-Cookie"));
+            var detail = (await response.Content.ReadFromJsonAsync<CatalogProductDetailDto>())!;
+            Assert.Equal(photos.Product.Id, detail.Id);
+            Assert.Equal(data.Selected.Id, detail.CategoryId);
+            Assert.Equal(photos.Product.Name, detail.Name);
+            Assert.Equal(photos.Product.Slug, detail.Slug);
+            Assert.Equal(photos.Product.Description, detail.Description);
+            Assert.Equal("oak", detail.Attributes.GetProperty("material").GetString());
+            Assert.Equal(12m, detail.Attributes.GetProperty("weight").GetDecimal());
+            Assert.True(detail.Attributes.GetProperty("featured").GetBoolean());
+            var expected = photos.Active.OrderBy(photo => photo.SortOrder).ThenBy(photo => photo.Id).ToArray();
+            Assert.Equal(expected.Select(photo => photo.Id), detail.Photos.Select(photo => photo.Id));
+            Assert.DoesNotContain(detail.Photos, photo => photo.Id == photos.Deleted.Id || photo.Id == photos.Other.Id);
+            Assert.All(detail.Photos, photo =>
+            {
+                var original = expected.Single(item => item.Id == photo.Id);
+                Assert.Equal(original.SecureUrl, photo.Url);
+                Assert.Equal(original.PartLabel, photo.PartLabel);
+                Assert.Equal(original.SortOrder, photo.SortOrder);
+            });
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal(["id", "categoryId", "name", "slug", "description", "attributes", "photos"],
+                json.RootElement.EnumerateObject().Select(property => property.Name).ToArray());
+            Assert.All(json.RootElement.GetProperty("photos").EnumerateArray(), photo =>
+                Assert.Equal(["id", "url", "partLabel", "sortOrder"], photo.EnumerateObject().Select(property => property.Name).ToArray()));
+            Assert.DoesNotContain("private-photo-", json.RootElement.GetRawText());
+            var query = Assert.Single(queries.Commands);
+            Assert.Contains("\"Slug\" = @", query.Sql);
+            Assert.Contains(photos.Product.Slug, query.ParameterValues);
+            Assert.Contains("\"ProductPhotos\"", query.Sql);
+            Assert.True(Regex.Matches(query.Sql, "\"IsDeleted\"").Count >= 2);
+            Assert.Equal(HttpStatusCode.MethodNotAllowed,
+                (await client.PostAsJsonAsync(DetailUrl(photos.Product.Slug), new { })).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await client.GetAsync("/api/v1/admin/products?categoryId=" + data.Selected.Id)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await client.GetAsync($"/api/v1/admin/products/{detail.Id}/photos")).StatusCode);
+        });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Missing_or_deleted_product_detail_is_404(bool deleted) =>
+        WithDetailDataAsync(async (client, _, photos, queries) =>
+        {
+            var slug = "absent-" + Guid.NewGuid().ToString("N");
+            if (deleted)
+            {
+                using var scope = factory.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<MuebleriaDbContext>();
+                var product = await db.Products.SingleAsync(item => item.Id == photos.Product.Id);
+                product.SoftDelete(DateTimeOffset.UtcNow);
+                await db.SaveChangesAsync();
+                slug = product.Slug;
+            }
+            queries.Commands.Clear();
+            var response = await client.GetAsync(DetailUrl(slug));
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Empty(await response.Content.ReadAsByteArrayAsync());
+        });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Product_with_no_active_photos_is_200_with_empty_array(bool deletedOnly) =>
+        WithDataAsync(async (client, data, _) =>
+        {
+            var product = data.Active[0];
+            if (deletedOnly)
+            {
+                using var scope = factory.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<MuebleriaDbContext>();
+                var stored = await db.Products.SingleAsync(item => item.Id == product.Id);
+                var photo = stored.AddPhoto("https://images.example.test/deleted.jpg", "private-photo-" + Guid.NewGuid().ToString("N"), null, 0);
+                stored.SoftDeletePhoto(photo.Id, DateTimeOffset.UtcNow);
+                await db.SaveChangesAsync();
+            }
+            var response = await client.GetAsync(DetailUrl(product.Slug));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal(JsonValueKind.Array, json.RootElement.GetProperty("photos").ValueKind);
+            Assert.Equal(0, json.RootElement.GetProperty("photos").GetArrayLength());
+        });
+
+    [Theory]
+    [InlineData("Mesa Roble")]
+    [InlineData("Mesa-roble")]
+    [InlineData("mesa--roble")]
+    [InlineData("mesa-roble-")]
+    [InlineData("mesa_roble")]
+    [InlineData("mé sa")]
+    public Task Invalid_detail_slug_is_400_without_Product_SQL(string slug) =>
+        AssertInvalidDetailSlugAsync(slug);
+
+    [Fact]
+    public Task Detail_slug_longer_than_200_is_400_without_Product_SQL() =>
+        AssertInvalidDetailSlugAsync(new string('a', 201));
+
+    [Fact]
+    public Task Detail_slug_of_exactly_200_characters_can_be_resolved() =>
+        WithDataAsync(async (client, data, _) =>
+        {
+            var slug = new string('a', 160) + "-detail-" + Guid.NewGuid().ToString("N");
+            Assert.Equal(200, slug.Length);
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MuebleriaDbContext>();
+            var product = await db.Products.SingleAsync(item => item.Id == data.Active[0].Id);
+            product.Update(product.CategoryId, product.Name, slug, product.Description, product.Attributes);
+            await db.SaveChangesAsync();
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(DetailUrl(slug))).StatusCode);
+        });
+
+    [Fact]
+    public Task Public_detail_repository_is_untracked_scoped_and_uses_global_filters() =>
+        WithDetailDataAsync(async (_, _, photos, _) =>
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MuebleriaDbContext>();
+            Assert.Empty(db.ChangeTracker.Entries());
+            var repository = new ProductRepository(db);
+            var product = await repository.GetCatalogDetailBySlugAsync(photos.Product.Slug, default);
+            Assert.NotNull(product);
+            Assert.Equal(photos.Product.Id, product.Id);
+            Assert.False(product.IsDeleted);
+            Assert.Equal(photos.Active.Select(photo => photo.Id).OrderBy(id => id), product.Photos.Select(photo => photo.Id).OrderBy(id => id));
+            Assert.All(product.Photos, photo =>
+            {
+                Assert.False(photo.IsDeleted);
+                Assert.Equal(product.Id, photo.ProductId);
+            });
+            Assert.Empty(db.ChangeTracker.Entries());
+        });
+
+    [Fact]
+    public Task Public_list_stays_lightweight_even_when_products_have_photos() =>
+        WithDetailDataAsync(async (client, data, _, queries) =>
+        {
+            var response = await client.GetAsync(ProductsUrl(data.Selected));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.All(json.RootElement.GetProperty("items").EnumerateArray(), product =>
+                Assert.Equal(["id", "categoryId", "name", "slug", "description", "attributes"],
+                    product.EnumerateObject().Select(property => property.Name).ToArray()));
+            Assert.DoesNotContain("ProductPhotos", Assert.Single(queries.Commands).Sql);
+        });
+
+    [Fact]
+    public void Detail_is_discoverable_with_anonymous_Catalog_metadata_and_response_contracts()
+    {
+        var detail = Assert.Single(factory.Services.GetRequiredService<IApiDescriptionGroupCollectionProvider>()
+            .ApiDescriptionGroups.Items.SelectMany(group => group.Items),
+            description => description.RelativePath == "api/v1/catalog/products/{slug}");
+        Assert.Equal("GET", detail.HttpMethod);
+        Assert.Contains(detail.ActionDescriptor.EndpointMetadata, metadata => metadata is IAllowAnonymous);
+        Assert.Contains(detail.SupportedResponseTypes, response => response.StatusCode == 200 && response.Type == typeof(CatalogProductDetailDto));
+        Assert.Contains(detail.SupportedResponseTypes, response => response.StatusCode == 400);
+        Assert.Contains(detail.SupportedResponseTypes, response => response.StatusCode == 404);
+        Assert.Contains(detail.ParameterDescriptions, parameter => parameter.Name == "slug" && parameter.Source.Id == "Path");
+    }
+
+    private Task AssertInvalidDetailSlugAsync(string slug) =>
+        WithDataAsync(async (client, _, queries) =>
+        {
+            var response = await client.GetAsync(DetailUrl(slug));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.True(json.RootElement.GetProperty("errors").TryGetProperty("slug", out var slugErrors));
+            Assert.Equal(JsonValueKind.Array, slugErrors.ValueKind);
+            Assert.Empty(queries.Commands);
+        });
+
+    private Task WithDetailDataAsync(Func<HttpClient, Data, DetailPhotos, ProductQueries, Task> verify) =>
+        WithDataAsync(async (client, data, queries) =>
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MuebleriaDbContext>();
+            var product = await db.Products.SingleAsync(item => item.Id == data.Active[0].Id);
+            var active = new[]
+            {
+                AddTestPhoto(product, "last", "Tablero", 5),
+                AddTestPhoto(product, "tie-a", "Pata", 1),
+                AddTestPhoto(product, "tie-b", null, 1),
+            };
+            var deleted = AddTestPhoto(product, "deleted", null, 0);
+            product.SoftDeletePhoto(deleted.Id, DateTimeOffset.UtcNow);
+            var otherProduct = await db.Products.SingleAsync(item => item.Id == data.Active[1].Id);
+            var other = AddTestPhoto(otherProduct, "other", "Respaldo", 0);
+            await db.SaveChangesAsync();
+            queries.Commands.Clear();
+            await verify(client, data, new DetailPhotos(product, active, deleted, other), queries);
+        });
+
+    private static ProductPhoto AddTestPhoto(Product product, string name, string? label, int order) =>
+        product.AddPhoto($"https://images.example.test/{name}.jpg", "private-photo-" + Guid.NewGuid().ToString("N"), label, order);
+
+    private static string DetailUrl(string slug) => BasePath + "/products/" + Uri.EscapeDataString(slug);
+
+    private sealed record DetailPhotos(Product Product, ProductPhoto[] Active, ProductPhoto Deleted, ProductPhoto Other);
 
     [Fact]
     public Task Categories_are_anonymous_active_and_expose_only_public_filters() =>
@@ -250,6 +457,9 @@ public sealed class CatalogEndpointsTests(WebApplicationFactory<Program> factory
         var queries = new ProductQueries();
         using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
+            // Public reads must not sign uploads or verify/call remote image storage.
+            services.RemoveAll<IImageStorage>();
+            services.AddSingleton<IImageStorage>(new ForbiddenCatalogImageStorage());
             services.RemoveAll<DbContextOptions<MuebleriaDbContext>>();
             services.AddDbContext<MuebleriaDbContext>((provider, options) => options
                 .UseNpgsql(provider.GetRequiredService<IConfiguration>().GetConnectionString("MuebleriaDb"))
@@ -275,6 +485,9 @@ public sealed class CatalogEndpointsTests(WebApplicationFactory<Program> factory
         finally
         {
             db.ChangeTracker.Clear();
+            db.ProductPhotos.RemoveRange(await db.ProductPhotos.IgnoreQueryFilters()
+                .Where(photo => db.Products.IgnoreQueryFilters().Any(product =>
+                    product.Id == photo.ProductId && data.CategoryIds.Contains(product.CategoryId))).ToListAsync());
             db.Products.RemoveRange(await db.Products.IgnoreQueryFilters()
                 .Where(product => data.CategoryIds.Contains(product.CategoryId)).ToListAsync());
             db.Categories.RemoveRange(await db.Categories.IgnoreQueryFilters()
@@ -330,6 +543,16 @@ public sealed class CatalogEndpointsTests(WebApplicationFactory<Program> factory
     }
 
     private sealed record Command(string Sql, object?[] ParameterValues);
+
+    private sealed class ForbiddenCatalogImageStorage : IImageStorage
+    {
+        public UploadAuthorization CreateUploadAuthorization(Guid productId) =>
+            throw new InvalidOperationException("Catalog reads must not sign uploads.");
+
+        public Task<VerifiedImage> VerifyUploadAsync(Guid productId, string publicId, string secureUrl,
+            long version, string signature, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Catalog reads must not call image storage.");
+    }
 
     private sealed class ProductQueries : DbCommandInterceptor
     {

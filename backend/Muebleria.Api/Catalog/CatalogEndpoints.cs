@@ -16,6 +16,30 @@ internal static class CatalogEndpoints
             .WithDescription("Requires category=<canonical-slug>; optional limit=1..24 (default 12), opaque cursor, and filter.<key>=<value>. Filters use exact Text, invariant exact decimal Number, and canonical true/false Boolean values; all filters are combined with AND.")
             .Produces<CatalogProductPageDto>().ProducesValidationProblem()
             .Produces(StatusCodes.Status404NotFound);
+        group.MapGet("/products/{slug}", GetProductDetailAsync).WithName("GetPublicCatalogProductDetail")
+            .WithDescription("Requires a canonical product slug (at most 200 characters). Returns only active product photos ordered by SortOrder, then Id.")
+            .Produces<CatalogProductDetailDto>().ProducesValidationProblem()
+            .Produces(StatusCodes.Status404NotFound);
+    }
+
+    private static async Task<IResult> GetProductDetailAsync(
+        string slug, ICatalogService service, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Results.Ok(await service.GetProductDetailAsync(slug, cancellationToken));
+        }
+        catch (ValidationException exception)
+        {
+            var errors = exception.Errors.GroupBy(failure => failure.PropertyName)
+                .ToDictionary(group => group.Key,
+                    group => group.Select(failure => failure.ErrorMessage).Distinct().ToArray());
+            return Results.ValidationProblem(errors);
+        }
+        catch (CatalogProductNotFoundException)
+        {
+            return Results.NotFound();
+        }
     }
 
     private static async Task<IResult> ListCategoriesAsync(

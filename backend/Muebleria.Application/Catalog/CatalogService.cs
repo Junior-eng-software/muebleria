@@ -19,6 +19,19 @@ public sealed partial class CatalogService(ICategoryRepository categories, IProd
     public const int MaxPageSize = 24;
 
     /// <inheritdoc />
+    public async Task<CatalogProductDetailDto> GetProductDetailAsync(string slug, CancellationToken cancellationToken)
+    {
+        if (!KebabCase.IsValid(slug) || slug.Length > 200)
+        {
+            throw Invalid("slug", "Product slug must use canonical kebab-case and contain at most 200 characters.");
+        }
+
+        var product = await products.GetCatalogDetailBySlugAsync(slug, cancellationToken)
+            ?? throw new CatalogProductNotFoundException();
+        return CatalogProductDetailDto.FromDomain(product);
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<CatalogCategoryDto>> ListCategoriesAsync(CancellationToken cancellationToken) =>
         (await categories.ListAsync(cancellationToken))
             .OrderBy(category => category.Name, StringComparer.Ordinal)

@@ -83,3 +83,100 @@ Se añadieron 42 casos (34 de paginación/concurrencia/foco/StrictMode,
 se ampliaron los guardrails sin eliminar regresiones 15C/ISR.
 `pnpm test` estándar pasó 327/327 en 29 archivos, sin alterar configuración.
 Sin navegador, migraciones, backend, staging, commit, push ni PR.
+
+## Integración de ficha US02 — 16C
+
+`/catalogo/[slug]` es un Server Component que consulta únicamente
+`GET /api/v1/catalog/products/{slug}` directamente mediante `BACKEND_API_URL`.
+No pasa por el BFF admin ni consulta Categories para labels. El slug se codifica
+como segmento, sin corregir mayúsculas o entradas inválidas. El transporte usa
+GET, `credentials: "omit"`, timeout de diez segundos y `next.revalidate = 300`.
+El contrato Zod es estricto y valida también las fotos, sin normalizar payloads.
+
+La ruta declara `revalidate = 300`, `dynamicParams = true` y
+`generateStaticParams()` devuelve `[]`: generación estática bajo demanda sin
+enumerar productos ni consultar slugs al construir. No hay cookies/headers,
+`no-store` inicial, metadata ni invalidación on-demand US16.
+
+400/404 invocan `notFound()` y muestran la presentación aprobada mediante
+`not-found.tsx`. Fallos upstream/red/payload lanzan un error genérico para la
+error boundary, evitando cachear una página de fallback como éxito. El botón
+Reintentar ejecuta `router.refresh()` y `reset()`; no invalida a la fuerza el
+Data Cache de Next. Una respuesta HTTP 200 malformada que ya esté cacheada
+puede seguir fallando hasta la revalidación periódica. No se añade un endpoint
+de purga para resolverlo. `loading.tsx` usa el skeleton 16B sin delays ficticios.
+
+Se preserva la galería nativa `<img>` de 16B, sin nuevo optimizador/configuración
+Next. Zod acepta solamente URLs de entrega HTTPS de `res.cloudinary.com`, sin
+credenciales o puertos alternativos; rechaza otros hosts, HTTP y datos inválidos.
+Las fotos llegan en orden backend, sin sort/deduplicación ni transformaciones.
+Se conservan aspect ratio, object-contain, miniaturas y alt derivado de nombre
+y etiqueta. Una selección fuera de rango tras refresh vuelve a la primera foto.
+
+`humanizeKey()` reside en el componente presentacional de atributos; muestra
+todas las keys con sus valores primitivos y Boolean Sí/No, sin unidades nuevas.
+Los labels completos siguen como deuda de presentación futura, no fallo de US02.
+Categories solo expone atributos filtrables y no se usa para completar nombres.
+Descripción multiline y CTA WhatsApp visible/deshabilitado permanecen intactos.
+
+Las cards US01 ahora usan `next/link` a la ficha con el slug disponible y
+“Ver producto”; conservan su placeholder y no consultan ni incluyen photos.
+Fixtures residen solo en `tests/product-detail-fixtures.ts`; se retiraron el
+lookup mock y los cinco SVG públicos exclusivos de 16B. Los guardrails vuelven
+a cubrir todo el detalle real y sus archivos de ruta.
+
+### Verificación 16C
+
+`pnpm lint` y `pnpm exec tsc --noEmit --incremental false` pasaron.
+La primera suite estándar tuvo 404/408 correctos: tres timeouts de 5 s en
+flujos admin existentes y una aserción posterior que recibió 120.5 en vez de
+120. Dos ejecuciones finales estándar pasaron 408/408 en 32 archivos
+(20.49 s y 20.30 s), sin flags, workers/timeouts modificados ni skips.
+Los archivos admin no se modificaron;
+la variabilidad permanece como riesgo de tests, no se declara corregida.
+
+`pnpm build` terminó con código 0: `/catalogo/[slug]` se clasificó `● (SSG)`;
+el manifest registra esa ruta dinámica con `fallback: null` (generación bajo
+demanda), mientras el módulo declara revalidación 300. No se generan slugs
+durante el build. `/catalogo` sigue `○`, con `initialRevalidateSeconds: 300`.
+Se registraron tres ECONNREFUSED del catálogo inicial porque el backend local
+no estaba activo; su fallback existente permitió completar el build.
+
+Los 100 archivos fuente backend se comprobaron mediante SHA-256 contra el
+estado inicial 16C: ninguno cambió. Se mantiene la validación 16A de 207/207;
+no se volvió a ejecutar backend ni se accedió a Neon. Sin navegador/E2E ni
+staging/commit/push/PR. El smoke real de ficha/galería queda para el cierre US02.
+
+## Cierre US02 — 16D
+
+La auditoría final conserva el endpoint público read-only, los filtros de soft
+delete de Product/ProductPhoto, la proyección sin PublicId y el orden backend.
+No cambia el listado US01, auth, CORS, configuración, migraciones ni dependencias.
+
+Validación nueva de 16D: backend Release 207/207 (19 Domain, 111 Application,
+77 API), sin fallos ni skips, con PostgreSQL efímero aislado y sin Neon. Build
+Release: 0 advertencias/errores; `dotnet format --verify-no-changes --no-restore`
+correcto. Frontend: `pnpm test` estándar pasó a la primera, 408/408 en 32 archivos
+(26.52 s), sin ajustes de workers/timeouts ni skips. Lint y TypeScript correctos.
+Build terminó con código 0; registró tres ECONNREFUSED del catálogo inicial con
+backend local apagado, recuperados por su fallback existente. Detalle `● (SSG)`,
+generación bajo demanda e ISR 300 intactos; catálogo `○` con revalidación 300.
+No se realizaron pruebas de navegador ni despliegues manuales en 16D.
+
+### Smoke manual comunicado por el usuario
+
+El usuario verificó categorías, filtros y cards en `/catalogo`, navegación desde
+“Ver producto” al slug real, nombre/descripción/atributos reales, imagen y
+`partLabel` reales en la ficha, breadcrumb funcional y CTA visual presente.
+Observó el mismo comportamiento en más de una categoría y aceptó el diseño
+visual simple como suficiente para esta etapa. Esta evidencia es proporcionada
+por el usuario, no una nueva ejecución de navegador por Codex.
+
+### Limitación esperada de las cards
+
+Las cards mantienen placeholder porque el contrato de listado US01 no expone
+photos; el detalle sí las expone. No es un bug de US02 y no se introduce un N+1
+consultando detalle por card. Una futura mejora, fuera de este cierre, puede
+añadir `coverPhotoUrl`/portada ligera al listado, derivada eficientemente de la
+primera foto activa. WhatsApp real (US03), SEO/metadata/JSON-LD (US14), URL sync,
+analytics, webhook de revalidación US16 y precio/stock permanecen fuera de alcance.
